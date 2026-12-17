@@ -13,6 +13,22 @@ func run():
 	assert(anchor.distance_to(Vector2(.5,.49))<.001)
 	var top=g.cam.unproject_position(Vector3.UP*1.92)/size
 	assert(abs(anchor.y-top.y-.1)<.002)
+	# Rotated instances share meshes but must fade at their own world positions.
+	var buildings=[]
+	var models={}
+	for ob in g.occluders:
+		if ob[0].name.begins_with("Hall"):
+			buildings.append(ob)
+			models[ob[0].mesh]=true
+			assert(ob[1].distance_to(ob[0].global_transform*ob[0].get_aabb().get_center())<.01)
+	assert(buildings.size()==11 and models.size()==3)
+	var hall=buildings[0]
+	g.pos=Vector2(hall[1].x,hall[1].z-7.)
+	g.set_view()
+	assert(hall[0].material_override==g.surfaces[2])
+	g.pos=Vector2.ZERO
+	g.set_view()
+	assert(hall[0].material_override==g.surfaces[1])
 	for fps in [30,60,120]:
 		g.pos=Vector2.ZERO
 		g.set_view()

@@ -13,13 +13,15 @@ uniform bool mask;
 varying vec3 point;
 varying vec3 norm;
 varying vec3 hot;
-varying float shimmer;
+varying float finish;
+varying vec3 local_p;
 
 void vertex(){
 	point=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	norm=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 	hot=vec3(0.);
-	shimmer=0.;
+	finish=COLOR.a;
+	local_p=VERTEX;
 	if (kind!=0) {
 		vec3 L=normalize(vec3(-.54,.73,.36));
 		vec3 c = pow(COLOR.rgb,vec3(.45455));
@@ -30,14 +32,14 @@ void vertex(){
 		float h=smoothstep(-.2,1.3,point.y);
 		light *= .63+.37*h;
 		if (kind==2){
-			light*=1.16;
-			shimmer=.52*pow(max(dot(norm,normalize(vec3(-.48,.78,.4))),0.),14.)+.14*rim;
+			light*=1.07;
 		}
 		if (kind==3) light *= 1.26;
 		for (int i=0;i<18;i++) {
 			vec3 diff=sources[i].xyz-point;
 			float d=dot(diff,diff);
-			float glow=max(0.,1.-d/33.)/(1.+d*.38);
+			if (d>=33.) continue;
+			float glow=(1.-d/33.)/(1.+d*.38);
 			hot += vec3(1.,.43,.105)*glow*sources[i].w*(.94+.08*sin(TIME*9.+float(i)))*(.26+max(0.,dot(norm,normalize(diff))));
 		}
 		COLOR.rgb= c*(light+hot*2.5)+vec3(.08,.088,.1)*rim*sky;
@@ -86,7 +88,31 @@ void fragment(){
 		c+=light*(c*1.14+.108);
 	} else {
 		vec3 t=texture(grain,(p+point.y*vec2(.38,.81))*.32).rgb-.5;
-		c=COLOR.rgb*(.986+dot(t,vec3(.42,.31,.28))) + shimmer*vec3(.84,.9,1.);
+		c=COLOR.rgb*(.986+dot(t,vec3(.42,.31,.28)));
+		// Vertex alpha encodes the finish, independent of the base pigment.
+		if(finish<.4){
+			vec3 eye=vec3(0.,.5,.866);
+			vec3 n=normalize(norm);
+			if(dot(n,eye)<0.) n=-n;
+			float gold=step(.24,finish);
+			vec3 alloy=mix(vec3(.75,.9,1.),vec3(1.,.68,.32),gold);
+			float brightness=smoothstep(.07,.44,max(COLOR.r,COLOR.b));
+			vec3 r=reflect(-eye,n);
+			float fresnel=pow(1.-max(dot(eye,n),0.),3.);
+			float sky=.16*smoothstep(.12,.47,r.y);
+			float sun=.54*pow(max(dot(r,normalize(vec3(-.52,.76,.35))),0.),12.);
+			float band=.29*exp(-12.*abs(r.y-.28));
+			float fire=.32*pow(max(dot(r,normalize(vec3(.92,.33,-.17))),0.),6.);
+			c=COLOR.rgb*(.78+.18*t.g)+(alloy*(sky+sun+band+.28*fresnel)+vec3(1.,.54,.18)*fire)*brightness;
+		} else if(finish<.56){
+			c=COLOR.rgb*(1.+.09*t.b);
+		} else if(finish<.72){
+			vec2 coords=vec2(local_p.x+local_p.z,local_p.y);
+			vec3 timber=texture(grain,coords*vec2(1.8,.14)).rgb-.5;
+			c=COLOR.rgb*(1.02+dot(timber,vec3(.47,.22,.17)));
+		} else if(finish<.88){
+			c*=1.+.37*t.r+.27*t.g;
+		}
 	}
 	float fog=smoothstep(.36,1.2,dist);
 	float veil=texture(grain,p*.022+vec2(TIME*.002,0.)).r;

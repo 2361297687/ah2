@@ -54,7 +54,7 @@ func _ready():
 		if obj.name=="Outskirts":
 			obj.material_override=material(4)
 		elif obj.name!="Heath":
-			var bb:AABB=obj.get_aabb()
+			var bb:AABB=obj.transform*obj.get_aabb()
 			occluders.append([obj,bb.get_center(),bb.size])
 	add_child(actor)
 	var mail=material(2)

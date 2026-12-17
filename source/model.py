@@ -14,7 +14,7 @@ obs=[]
 def rgb(c):
     return tuple((int(c[i:i+2],16)/255)**2.2 for i in (0,2,4))
 def tone(c,f):
-    return (*[min(1,k*f) for k in rgb(c)],1)
+    return (*[min(1,k*f) for k in rgb(c)],SURFACE)
 def begin():
     global verts,faces,cols,origin,rot
     verts=[]; faces=[]; cols=[]; origin=V((0,0,0)); rot=Matrix.Identity(3)
@@ -72,19 +72,79 @@ def flame(x,y,z,r):
     fires.append([*loc,r])
 def line(a,b,r,c):
     beam(a,b,r,c,n=6)
-def planks(x,y,z,w,h,n):
-    for k in range(n):
-        cube(x-w/2+(k+.5)*w/n,y,z,w/n-.012,.09,h,pick(woods))
-def lancet(x,y,z,w,h):
-    for dx,dy,c in [(1.28,.05,iron),(1.14,.1,'342720'),(.93,.15,'ffb451')]:
-        a=w*dx/2
-        add([(x+i,y-dy,z+j) for i,j in [(-a,0),(a,0),(a,h),(0,h+a*1.4),(-a,h)]],[(0,1,2,3,4)],c)
-    for k in [-1,0,1]:
-        cube(x+w*k*.239,y-.185,z+h*.51,.04,.06,h,oak)
-    for k in range(3):
-        cube(x,y-.191,z+h*k*.5,w,.04,.053,iron)
-    for i in [-1,1]: line((x+i*w*.49,y-.19,z+h),(x,y-.19,z+h+.68*w),.055,wood)
-    cube(x,y-.18,z,w*1.5,.38,.14,'8b826e')
+# Detailed meshes store surface family in the otherwise unused vertex alpha.
+# Used by the Godot shader for metal highlights and grain direction.
+IRON=.16
+GILT=.32
+CLOTH=.48
+TIMBER=.64
+MASON=.80
+SURFACE=1.
+def surface(f):
+    global SURFACE
+    SURFACE=f
+
+def taper(x,y,rings,c,n=16,flute=0):
+    """Contoured elliptical cross sections, bottom to top: z, width, depth, offset."""
+    v=[]; f=[]
+    for j,section in enumerate(rings):
+        z,w,d=section[:3]
+        dy=section[3] if len(section)>3 else 0
+        dx=section[4] if len(section)>4 else 0
+        for k in range(n):
+            a=tau*k/n
+            r=1+flute*(k%2)
+            v.append((x+dx+w*sin(a)*r,y+dy-d*cos(a)*r,z))
+            i=j*n+k
+            if j:
+                l=j*n+(k+1)%n
+                f.append((i-n,l-n,l,i))
+    f.extend([tuple(reversed(range(n))),tuple(range(len(v)-n,len(v)))])
+    add(v,f,c)
+
+def frame(points,r,c,n=5):
+    for a,b in zip(points,points[1:]): beam(a,b,r,c,n=n)
+
+def panel(points,c,light=None):
+    add(points,[tuple(range(len(points)))],c,light)
+
+def board(a,b,w,d,c):
+    """Square timber with grain following the beam, local depth along Y."""
+    a,b=V(a),V(b)
+    delta=b-a
+    t=V((delta.z,0,-delta.x)).normalized()*w*.5
+    h=V((0,d*.5,0))
+    add([p+i*t+j*h for p in [a,b] for i,j in [(-1,-1),(1,-1),(1,1),(-1,1)]],
+        [(3,2,1,0),(4,5,6,7)]+[(i,(i+1)%4,(i+1)%4+4,i+4) for i in range(4)],c)
+
+def detail(name,p=(0,0,0),smooth=False):
+    """Bake short-range ambient occlusion into the colour stream once per asset."""
+    from mathutils.bvhtree import BVHTree
+    obj=finish(name,p)
+    mesh=obj.data
+    mesh.update()
+    if smooth:
+        mesh.set_sharp_from_angle(angle=radians(39))
+        mesh.shade_smooth()
+    tree=BVHTree.FromPolygons(verts,faces)
+    rays=[V((cos(2.4*i)*sqrt(1-z*z),sin(2.4*i)*sqrt(1-z*z),z)) for i in range(20) for z in [(i+.5)/10-1]]
+    data=mesh.color_attributes[0].data
+    reach=.111 if smooth else .79
+    for i,vert in enumerate(mesh.vertices):
+        normal=vert.normal
+        start=verts[i]+normal*reach*.009
+        count=0
+        for direction in rays:
+            if normal.dot(direction)<.13: continue
+            hit=tree.ray_cast(start,direction,reach)[3]
+            if hit is not None: count+=1-hit/reach
+        v=cols[i]
+        ao=max(.17,1-count*.096)
+        if v[0]>.94 and v[1]>.16: ao=1
+        data[i].color=(*[k*ao for k in v[:3]],v[3])
+    surface(1)
+    return obj
+
 wood=oak
 def arch(x,y,z,r,c):
     for k in range(13):
@@ -110,71 +170,248 @@ def flag(x,y,z,h,w):
         line((x,Y,z-.33),(x+i*.24*w,Y,z-.82),.031,gold)
         line((x+i*.24*w,Y,z-.82),(x,Y,z-1.23),.031,gold)
     beam((x,Y,z-.55),(x,Y,z-1.73),.05,bone,.01)
-def brazier(x,y,z,r):
+def brazier(x,y,z,r,emit=True):
     pot(x,y,z,.16*r,.65*r,iron,.098*r)
     pot(x,y,z+.5*r,.11*r,.27*r,iron,.299*r)
     pot(x,y,z+.751*r,.31*r,.042*r,gold)
     for i in range(6):
         a=i*tau/6
         beam((x+.21*r*cos(a),y+.21*r*sin(a),z+.61*r),(x+.34*r*cos(a),y+.34*r*sin(a),z+1.034*r),.032,iron,.012)
-    flame(x,y,z+.785*r,.59*r)
-def house(x,y,a):
+    if emit: flame(x,y,z+.785*r,.59*r)
+def ashlar(x,y,z,w,h,c):
+    # Broken corners and a small chipped bevel on the exposed face.
+    r=u(.028,.073)
+    front=y-u(.038,.107)
+    h*=.5; w*=.5
+    outline=[(-w+r,-h),(w-r,-h),(w,-h+r),(w,h-r),(w-r,h),(-w+r,h),(-w,h-r),(-w,-h+r)]
+    vs=[(x+i,y,z+j) for i,j in outline]+[(x+i*.948,front,z+j*.85) for i,j in outline]
+    add(vs,[(i,(i+1)%8,(i+1)%8+8,i+8) for i in range(8)]+[tuple(range(8,16))],c,[.42]*8+[u(.63,1.08) for i in range(8)])
+
+def vault_pts(x,y,z,w,h):
+    # The two arcs meet at a pointed apex.
+    return [(x+w*i,y,z+h*v) for i,v in [(-1,0),(-1,.64),(-.89,.762),(-.59,.875),(0,1),(.59,.875),(.89,.762),(1,.64),(1,0)]]
+
+def lancet(x,y,z,w,h,lit=True):
+    surface(MASON)
+    for r,k,col in [(1.31,.00,'2c2625'),(1.19,.046,'988675'),(1.06,.068,'342822')]:
+        panel(vault_pts(x,y-k,z,w*r,h+(r-1)*.43)[::-1],col)
+    surface(1)
+    for i in [-1,1]:
+        col=pick(['ffb740','ff9d38','ffcc61']) if lit else '476074'
+        panel(vault_pts(x+i*w*.47,y-.088,z+.055,w*.404,h*.847)[::-1],col)
+        for j in range(4):
+            a=.08+j*.152
+            for s in [-1,1]:
+                # Glazing bars are narrow strips, without hidden sides or end caps.
+                mid=x+i*w*.47
+                tip=mid+s*.38*w
+                for px,pz,qx,qz in [(mid,a,tip,a+.076),(tip,a+.076,mid,a+.152)]:
+                    panel([(px-.021,y-.109,z+pz*h),(px+.021,y-.109,z+pz*h),
+                           (qx+.021,y-.109,z+qz*h),(qx-.021,y-.109,z+qz*h)],'3c2a21')
+    # One continuous bevel along the visible side of the arched surround.
+    rings=[vault_pts(x,y-.125-offset,z,w*1.1+k,h+.066+k)
+           for k,offset in [(-.04,0),(0,.041),(.04,0)]]
+    for a,b in zip(rings,rings[1:]):
+        for j in range(len(a)-1):
+            panel([a[j],b[j],b[j+1],a[j+1]],'a39074')
+    cube(x,y-.129,z+.28*h,w*2,.056,.047,iron)
+    cube(x,y-.129,z+.57*h,w*2,.056,.059,iron)
+    beam((x,y-.134,z+.815*h),(x,y-.14,z+.815*h),.084,'ffcf74' if lit else steel,n=8)
+    cube(x,y-.13,z,w*2.98,.38,.132,'958779')
+    for i in [-1,1]: cube(x+i*w*.79,y-.099,z-.093,.136,.23,.24,'625a51')
+
+def slates(width,length,rise,Y,Z,rows,num,palette):
+    surface(MASON)
+    for side in [-1,1]:
+        def roof(t,y,lift=0):
+            return (side*t*width,Y+y,Z-rise*t-.21*width*t*(1-t)+lift+.029*cos(y*2))
+        def tile(points,c,shade=None):
+            winding=-side
+            panel(points[::winding],c,shade[::winding] if shade else None)
+        for j in range(rows):
+            a=j/rows
+            b=(j+1)/rows
+            tile([roof(a,-length/2,-.059),roof(a,length/2,-.059),roof(b,length/2,-.059),roof(b,-length/2,-.059)],'1d1c20')
+            for k in range(num+(j%2)):
+                l=max(-length*.5,(-.5+(k-(j%2)*.5)/num)*length)
+                r=min(length*.5,l+length/num if k or not j%2 else l+length/num*.5)
+                tip=b+u(.003,.017)
+                shade=pick(palette)
+                tile([roof(a,l),roof(a,r-.008),roof(b,r-.008,.039),roof(tip,r-.056,.047),
+                       roof(tip,l+.045,.047),roof(b,l,.039)],shade,[.35,.41,.95,1.,1.,.87])
+        for j in [-1,1]:
+            frame([roof(k/6,j*(length/2+.015),-.049) for k in range(7)],min(.139,width*.084),oak,6)
+            frame([roof(k/6,j*(length/2+.097),-.041) for k in range(7)],.033,'aa895c')
+        frame([roof(1,-length/2,-.071),roof(1,length/2,-.071)],.101,wood)
+    beam((0,Y-length/2-.11,Z),(0,Y+length/2+.11,Z),.115,'675948',n=7)
+
+def door(style):
+    surface(MASON)
+    arch(0,-3.035,2.029,.949,stones)
+    for i in [-1,1]:
+        for k in range(6):
+            ashlar(i*1.1,-3.144,k*.338+.17,.366,.326,pick(stones))
+        for z in [.285,1.99]:
+            cube(i*1.098,-3.135,z,.456,.331,.159,'a39279')
+    cube(0,-3.208,3.112,.286,.28,.364,'bda786')
+    surface(TIMBER)
+    for k in range(12):
+        x=(k-5.5)*.155
+        h=1.979+sqrt(.94**2-x*x)
+        cube(x,-3.081,h*.5,.148,.104,h,pick(woods))
+    surface(IRON)
+    for i in [-1,1]:
+        cube(i*.046,-3.148,1.437,.056,.082,2.837,'312828')
+        for z in [.46,1.78,2.317]:
+            cube(i*.563,-3.171,z,.724,.056,.077,iron)
+            for j in [-1,1]:
+                frame([(i*.666,-3.212,z),(i*.495,-3.21,z+j*.106),(i*.33,-3.207,z+j*.117)],.024,iron)
+            for j in range(3): ball(i*(.258+j*.268),-3.218,z,.038,.028,.038,gold)
+        ball(i*.207,-3.193,1.247,.082,.065,.083,gold,2)
+        frame([(i*.208+.089*cos(k*pi/5),-3.257,1.158+.106*sin(k*pi/5)) for k in range(11)],.021,gold)
+    for j in range(3):
+        for i in range(4):
+            cube((i-1.5)*.683,-3.29-j*.237,.154-j*.046,.677,.561,.2-j*.054,pick(stones))
+    if style==0:
+        # Small slate-roofed porch on knee braces.
+        for i in [-1,1]:
+            cube(i*1.31,-3.64,3.28,.14,1.39,.148,wood)
+            line((i*1.31,-3.12,2.51),(i*1.31,-4.087,3.31),.098,wood)
+        slates(1.58,1.42,.92,-3.652,4.14,5,6,tiles)
+        cube(0,-4.21,3.34,3.06,.149,.17,oak)
+        panel([(-1.46,-4.19,3.39),(1.46,-4.19,3.39),(0,-4.19,4.11)],'514038')
+        for i in [-1,1]: board((0,-4.31,3.39),(i*.78,-4.31,3.76),.086,.08,wood)
+        line((0,-4.308,3.387),(0,-4.308,4.193),.076,wood)
+    elif style==1:
+        # Lancet arcade and paired spirelets.
+        for i in [-1,1]:
+            taper(i*1.26,-3.25,[(.06,.21,.18),(.51,.2,.18),(.62,.13,.12),(2.87,.134,.134),(3.02,.25,.22),(3.21,.17,.15),(4.29,.01,.01)],'837566',8)
+            board((i*1.44,-3.22,2.97),(0,-3.22,4.33),.216,.177,'7a6a58')
+            board((i*1.44,-3.332,2.97),(0,-3.332,4.33),.04,.058,bone)
+        ball(0,-3.318,3.668,.169,.097,.174,gold,2)
+
+def creeper(x,y,z,length):
+    surface(CLOTH)
+    for branch in range(5):
+        a=x+u(-.31,.31)
+        for k in range(int(length*u(5,11))):
+            a+=u(-.103,.103)
+            b=z-.113*k
+            for side in [-1,1]:
+                t=u(.067,.181)
+                panel([(a,y,b),(a+.87*t*side,y-.031,b+.27*t),(a+1.21*t*side,y-.139,b-t),(a,y-.093,b-.76*t)],
+                    pick(['596239','414d2f','78753a','5e5224','363923']),[.65,1.22,1.,.48])
+
+def mansion(style):
     begin()
-    place(x,y,0,a)
-    block(x,y,7,5.9,6,a)
-    cube(0,0,2.56,6.87,5.67,5.12,'887765')
+    # The same structural footprint supports an inn, sanctuary and guild house.
+    plaster=['a18c71','76716c','948373'][style]
+    palette=[tiles,['394754','48545b','36434a','424548','586069'],['734739','694138','6e5247','624433','844c38']][style]
+    peak=[8.68,10.12,9.14][style]
+    cube(0,0,1.44,6.9,5.78,2.84,'3a3532')
+    cube(0,0,4.013,7.023,5.92,2.25,plaster)
+    for face in range(4):
+        theta=face*pi*.5
+        half,depth=(3.444,2.888) if face%2==0 else (2.879,3.447)
+        place(0,0,0,theta)
+        surface(MASON)
+        for j in range(9):
+            pos=-half
+            while pos<half-.01:
+                end=pos+u(.48,1.01)
+                if half-end<.29: end=half
+                ashlar((pos+end)/2,-depth-.012,.167+j*.318,end-pos-.007,.312,pick(stones))
+                pos=end
+        surface(TIMBER)
+        for k in [-2,-1,0,1,2]:
+            X=half*k*.492
+            cube(X,-depth-.121,4.054,.156,.203,2.251,oak)
+            if abs(k)<2:
+                cube(X,-depth-.21,2.896,.179,.53,.292,wood)
+                board((X-.284,-depth-.16,2.448),(X,-depth-.17,2.883),.125,.174,wood)
+            for off in [-1,1]:
+                if abs(k+off)>2: continue
+                board((X,-depth-.156,4.542),(X+off*.505,-depth-.156,5.06),.093,.14,wood)
+        for z,h,col in [(2.88,.22,oak),(3.052,.09,'956940'),(3.14,.114,wood),(5.09,.236,wood)]:
+            cube(0,-depth-.155,z,half*2+.469,.277,h,col)
+        for side in [-1,1]:
+            board((side*half*.5,-depth-.135,3.162),(side*half*.981,-depth-.135,5.14),.16,.16,oak)
+            if face%2:
+                lancet(side*half*.69,-depth-.134,.997,.392,1.451,side==1 or style==1)
+                lancet(side*half*.246,-depth-.134,3.27,.389,1.661,style!=2)
+            if not face:
+                lancet(side*2.361,-3.012,.881,.416,1.694)
+                for j in [-1,1]:
+                    cube(side*2.361+j*.718,-3.089,1.501,.281,.113,1.284,wood)
+                    for z in [1.055,1.933]: cube(side*2.361+j*.718,-3.168,z,.307,.048,.08,iron)
+                if style==1: lancet(side*.77,-3.087,3.344,.401,1.622)
+            if (face+side+style)%3==0:
+                creeper(side*(half-.293),-depth-.297,2.838,2.21)
+        if face%2==0:
+            panel([(-3.6,-2.949,5.09),(3.6,-2.949,5.09),(0,-2.949,peak)],plaster)
+            for i in [-1,1]:
+                board((i*3.48,-3.025,5.08),(0,-3.025,peak),.15,.201,oak)
+                board((i*2.193,-3.029,5.071),(i*.381,-3.029,peak-.832),.119,.185,wood)
+            cube(0,-3,6.33,.153,.17,2.51,oak)
+            if style==1 and not face:
+                for r,y,c in [(.973,-3.16,iron),(.861,-3.239,'af956b'),(.754,-3.269,'402e27'),(.678,-3.285,'ffa135')]:
+                    beam((0,y+.077,6.369),(0,y,6.369),r,c,n=28)
+                for k in range(12):
+                    a=tau*k/12
+                    line((0,-3.33,6.369),(.74*cos(a),-3.33,6.369+.74*sin(a)),.037,iron)
+                ball(0,-3.34,6.369,.238,.071,.238,gold)
+            else:
+                lancet(0,-3.13,5.367,.456,1.647,style!=2)
+        if not face:
+            door(style)
+            if style!=1:
+                # Projecting bay with individual glazed lights.
+                cube(0,-3.29,4.206,2.656,.733,1.63,wood)
+                for k in range(-1,2): lancet(.84*k,-3.722,3.604,.302,1.259,k!=1)
+                for k in [-1,1]: cube(k*1.324,-3.52,4.202,.117,.776,1.736,oak)
+                for j in range(5):
+                    cube(0,-3.704,3.429+j*.064,2.943,.157,.057,pick(woods))
+                creeper(-.83,-3.879,3.577,.82)
+            brazier(1.37,-3.22,.79,.91,False)
+            flag(-1.565,-3.543,4.798,2.276,.698)
+    place(0,0)
+    slates(4.114,7.256,peak-4.793,0,peak,21,19,palette)
+    # Chimney with staggered stone courses and twin flues.
+    for i in range(11):
+        cube(2.27,.941,peak-2.42+i*.29,.92,.996,.282,pick(stones))
+    for z in [.42,.767]:
+        cube(2.27,.941,peak+z,1.119,1.15,.122,'756655')
+    for k in [-1,1]:
+        pot(2.27+k*.214,.941,peak+.791,.197,.438,'594138')
+        pot(2.27+k*.214,.941,peak+1.151,.231,.122,iron)
+    # Ridge finials and hooded dormers.
     for i in [-1,1]:
-        for j in [-1,1]:
-            cube(i*3.39,j*2.84,2.53,.245,.23,5.26,oak)
-        for k in range(9):
-            for j in range(7):
-                X=(j-3)*.98+(.13 if k%2 else -.13)
-                cube(X,i*2.858,k*.326+.16,.969,.19,.312,pick(stones))
-            for j in range(6):
-                cube(i*3.44,(j-2.5)*.93+(.14 if k%2 else -.14),k*.326+.16,.13,.92,.313,pick(stones))
-        for k in range(-2,3):
-            cube(k*1.57,i*2.89,4,.16,.19,2.2,oak)
-            cube(i*3.48,k*1.32,4,.17,.18,2.2,oak)
-        for z in [2.96,3.15,5.05]:
-            cube(0,i*2.91,z,7.26,.28,.16,oak)
-            cube(i*3.47,0,z,.26,5.99,.165,oak)
-        for j in [-1,1]:
-            line((i*3.5,j*1.32,3.2),(i*3.5,j*2.62,5),.098,wood)
-            line((i*3.5,j*2.62,3.2),(i*3.5,j*1.32,5),.098,wood)
-            line((i*1.59,j*2.97,3.2),(i*3.11,j*2.97,5),.098,wood)
-            line((i*3.11,j*2.97,3.2),(i*1.59,j*2.97,5),.098,wood)
-        add([(-3.54,i*2.86,5),(3.54,i*2.86,5),(0,i*2.86,9.79)],[(0,1,2)],'797061')
-        cube(0,i*2.91,7,.19,.14,5,oak)
-        lancet(i*2.37,-2.97,1.07,.66,1.03)
-        lancet(i*.77,-2.97,3.33,.66,1.08)
-        for j in range(6): cube(i*1.06,-3,.23+j*.35,.32,.33,.329,pick(stones))
-        cube(i*2.14,.83,7.5,.95,1,4.6,'564948')
-        cube(i*2.14,.83,9.78,1.17,1.18,.27,iron)
-        for j in range(17):
-            L=4.08*j/17; H=4.08*(j+1)/17
-            def ht(v): return 9.79-1.36*v+.035*v*v
-            for k in range(16):
-                b=-3.48+.429*k+.089*(j%2)
-                add([(i*L,b,ht(L)),(i*L,b+.42,ht(L)),(i*H,b+.42,ht(H)+.086),(i*H,b,ht(H)+.086)],[(0,1,2,3)],pick(tiles),[.5,.5,1,1])
-        for j in [-1,1]:
-            line((0,j*3.44,9.84),(i*4.12,j*3.44,4.71),.17,wood)
-        line((i*4,-3.5,4.76),(i*4,3.5,4.76),.155,oak)
-        for j in range(13):
-            Y=j*.49-3
-            line((i*3.34,Y,5.34),(i*4.04,Y,4.7),.108,wood)
-    cube(0,0,7.4,4,6.58,1.01,iron)
-    for i in [-1,1]:
-        add([(0,-3.35,9.72),(0,3.35,9.72),(i*4.02,3.35,4.6),(i*4.02,-3.35,4.6)],[(0,1,2,3)],'242327')
-    line((0,-3.55,9.81),(0,3.55,9.81),.16,oak)
-    arch(0,-3,2.05,.91,stones)
-    beam((0,-2.92,2.04),(0,-3.04,2.04),.93,oak,n=22)
-    planks(0,-3.1,1.14,1.79,2.22,10)
-    for z in [.4,1.92]: cube(0,-3.17,z,1.8,.066,.109,iron)
-    for i in [-1,1]: ball(i*.17,-3.23,1.18,.087,.084,.085,gold)
-    for j in range(3): cube(0,-3.23-j*.25,.12-j*.04,2.59-j*.14,.62,.24-j*.08,pick(stones))
-    brazier(1.37,-3.22,.79,.91)
-    flag(-1.52,-3.37,4.68,2.32,.78)
-    finish('Hall'+str(len(obs)))
+        taper(0,i*3.559,[(peak-.14,.142,.142),(peak+.31,.122,.122),(peak+.414,.179,.179),(peak+.995,.008,.008)],'69543e',8)
+        place(i*2.86,-.94,0,i*pi/2)
+        base=peak-(peak-4.793)*.784-.146
+        cube(0,.338,base+.558,1.38,1.622,1.204,wood)
+        panel([(-.746,-.502,base+1.11),(.746,-.502,base+1.11),(0,-.502,base+1.97)],plaster)
+        lancet(0,-.552,base+.109,.338,1.225,style!=2)
+        slates(.949,2.13,.998,.349,base+2.097,6,7,palette)
+    place(0,0)
+    return detail('Hall'+str(style))
+
+def houses(sites):
+    models=[mansion(style) for style in range(3)]
+    for n,(x,y,a) in enumerate(sites):
+        block(x,y,7,5.9,6,a)
+        ob=models[n%3]
+        if n>=3:
+            ob=ob.copy()
+            bpy.context.collection.objects.link(ob)
+        ob.location=(x,y,0)
+        ob.rotation_euler.z=a
+        place(x,y,0,a)
+        flame(1.37,-3.22,.79+.785*.91,.59*.91)
+    # Reproduce the original scenery scatter, independent of decorative detail.
+    random.seed(21)
+    for _ in range(14000): random.getrandbits(32)
+
 def tree(x,y,h):
     begin()
     place(x,y)
@@ -248,8 +485,7 @@ def monument(x,y):
     for i in [-1,1]: brazier(i*1.07,-1.02,.61,.91)
     finish('Shrine'+str(len(obs)))
 # The market square, north gate and winding lanes
-for x,y,a in [(-10,10,.68),(10.7,11,-.77),(-18,.4,1.18),(19,1,-1.15),(-15,-16,2.21),(15,-16,-2.29),(2,-28,2.97),(19,-21,-2),(-20,21,.78),(21,22,-.5),(-5,23,.14)]:
-    house(x,y,a)
+houses([(-10,10,.68),(10.7,11,-.77),(-18,.4,1.18),(19,1,-1.15),(-15,-16,2.21),(15,-16,-2.29),(2,-28,2.97),(19,-21,-2),(-20,21,.78),(21,22,-.5),(-5,23,.14)])
 monument(6.64,1.77)
 cart(-10,-2.4,-.78)
 cart(12.6,5.41,.64)
@@ -315,70 +551,265 @@ export('town')
 for name,rows in [('walls',obs),('lights',fires)]:
     with open(art+name+'.json','w') as f: json.dump(rows,f)
 
-# Adult sentinel. All parts are centred on their anatomical pivot.
-mail='434953'; plate='77808a'; rim='ccaa69'; cloth='761720'; leather='3c2723'
-begin()
-pot(0,0,.89,.159,.36,mail,.201)
-ball(0,0,1.289,.249,.153,.278,plate,2)
-for i in [-1,1]:
-    ball(i*.097,-.068,1.353,.133,.119,.126,steel,2)
-    line((i*.18,-.131,1.428),(0,-.183,1.26),.019,rim)
-    for j in range(3): ball(i*.16,0,.928-j*.085,.116,.151,.093,plate,2)
-for j in range(3): pot(0,0,1.072+j*.052,.192+j*.006,.046,plate,.177+j*.005)
-pot(0,0,.979,.196,.089,leather)
-cube(0,-.203,1.021,.111,.031,.083,rim)
-ball(0,0,1.529,.266,.183,.095,cloth,2)
-ball(0,0,1.688,.15,.165,.201,mail,3)
-ball(0,-.06,1.706,.141,.149,.138,'a8a5a0',2)
-cube(0,-.194,1.721,.206,.04,.039,'151319')
-beam((0,-.21,1.743),(0,-.194,1.57),.026,rim,.009)
-beam((0,-.19,1.762),(0,.06,1.926),.038,rim,.017)
-for k in range(6):
-    beam((0,.05,1.925),(u(-.038,.038),u(.21,.34),u(1.76,1.92)),.046,cloth,.012)
-finish('Chest',(0,0,1))
-for i,s in [(-1,'L'),(1,'R')]:
+# The pivots are shared with stride.gd. Armour is tailored around the moving links.
+mail='28313e'; plate='748399'; silver='b1bcca'; gun='465368'
+rim='e2b361'; bronze='9f6b37'; cloth='8e1421'; lining='411626'; leather='412b27'
+black='171922'; ruby='ce1c29'
+
+def stud(p,s=.011,c=rim):
+    ball(*p,s,s,s,c)
+def cord(path,r=.01,c=rim):
+    frame(path,r,c,5)
+def arc(z,w,d,y=0,n=16):
+    return [(w*sin(a*tau/n),y-d*cos(a*tau/n),z) for a in range(n+1)]
+
+def crest(to_point,scale,c):
+    # Winged solar spear carried through breastplate, shield and mantle.
+    def badge(points):
+        panel([to_point(a*scale,b*scale) for a,b in points],c)
+    badge([(0,.96),(-.109,.47),(-.055,-.53),(0,-1),(.055,-.53),(.109,.47)])
+    for s in [-1,1]:
+        for i in range(3):
+            k=1-i*.184
+            h=.49-i*.175
+            badge([(s*.05,h-.3),(s*k,h+.16),(s*(k-.184),h-.17),(s*.05,h-.421)])
+
+def harness():
+    begin()
+    surface(IRON)
+    taper(0,0,[(.86,.19,.131),(1.08,.164,.105),(1.394,.223,.118),(1.513,.107,.096)],mail)
+    # Articulated fauld and raised gothic breastplate.
+    for j in range(4):
+        z=.974+j*.061
+        w=.198-.009*j
+        taper(0,0,[(z,w,.144),(z+.016,w+.004,.148),(z+.097,w-.012,.131)],gun,20,.017)
+        taper(0,0,[(z,w+.005,.152),(z+.009,w+.006,.153)],silver,20)
+    taper(0,0,[(1.153,.173,.136),(1.219,.207,.172,-.012),(1.358,.251,.189,-.014),
+                (1.423,.243,.165),(1.472,.192,.147),(1.506,.126,.127)],plate,24,.032)
+    for i in [-1,1]:
+        for j in range(3):
+            x=i*(.179+.022*j)
+            cord([(x,-.109,1.379-.069*j),(x*.68,-.174,1.318-.051*j),(0,-.183+.009*j,1.227-.021*j)],.009,gun)
+    surface(GILT)
+    cord(arc(1.156,.18,.151),.01)
+    crest(lambda a,b:(a,-.218+.27*abs(a),1.35+b),.13,rim)
+    stud((0,-.227,1.349),.032,bronze)
+    stud((0,-.249,1.349),.022,ruby)
+    for i in [-1,1]:
+        cord([(0,-.165,1.18),(i*.143,-.138,1.238),(i*.208,-.122,1.336)],.009)
+        stud((i*.207,-.119,1.345),.017)
+    surface(CLOTH)
+    taper(0,0,[(.792,.239,.178),(.845,.227,.161),(1.055,.168,.123)],lining,20,.045)
+    taper(0,0,[(.976,.209,.157),(1.056,.207,.155)],leather,20)
+    surface(GILT)
+    cube(0,-.167,1.014,.138,.041,.085,bronze)
+    cube(0,-.192,1.014,.101,.016,.064,black)
+    stud((0,-.208,1.014),.029)
+    for i in [-1,1]:
+        for j in [1,2,3]:
+            a=i*j*.397
+            stud((.21*sin(a),-.16*cos(a),1.019),.014)
+        for j in range(3):
+            z=.796+j*.057
+            x=i*(.183-.008*j)
+            surface(IRON)
+            taper(x,0,[(z,.094,.164),(z+.012,.093,.169),(z+.083,.077,.143)],gun,12)
+            taper(x,0,[(z,.095,.166),(z+.01,.097,.17)],rim if not j else silver,12)
+        surface(CLOTH)
+        for j in range(4):
+            p=(j*.032)*i
+            panel([(p,-.174,.974),(p+.032*i,-.173,.974),(p+.051*i,-.207,.631+j*.024),
+                   (p+.011*i,-.21,.607+j*.024)],rim if j==3 else cloth,[1,.66,.9,.57])
+    # Wrapped scarf and gorget
+    for j in range(3):
+        surface(CLOTH)
+        taper(0,0,[(1.416+j*.034,.181,.173),(1.464+j*.033,.223-j*.024,.189-j*.012),
+                   (1.512+j*.025,.169,.152)],['641322',cloth,'ac2022'][j],20,.025)
+    surface(IRON)
+    # Sallet with a recessed eye slit and a fluted, perforated bevor.
+    taper(0,0,[(1.548,.119,.127),(1.631,.142,.157),(1.729,.146,.155),(1.814,.123,.139),
+                (1.872,.076,.089),(1.898,.029,.045)],gun,24)
+    taper(0,0,[(1.701,.154,.179,-.014),(1.716,.155,.18,-.014),(1.783,.14,.16),
+               (1.856,.102,.117),(1.9,.032,.042)],plate,24,.025)
+    taper(0,0,[(1.626,.145,.183,-.015),(1.705,.153,.182,-.015)],black,20)
+    taper(0,0,[(1.529,.109,.133,-.008),(1.59,.135,.181,-.036),
+               (1.658,.148,.19,-.027),(1.667,.15,.191,-.025)],plate,16,.035)
+    surface(GILT)
+    for z,w,d in [(1.669,.151,.2),(1.71,.158,.188)]: cord(arc(z,w,d,-.019,20),.008)
+    cord([(0,-.22,1.568),(0,-.229,1.656),(0,-.204,1.723),(0,-.16,1.793),
+          (0,-.081,1.885),(0,.024,1.916),(0,.158,1.788)],.016)
+    for i in [-1,1]:
+        for j in range(3):
+            x=(j*.028+.031)*i
+            y=-.227+j*.015
+            cord([(x,y,1.596),(x,y,1.643)],.007,black)
+        stud((i*.152,-.021,1.704),.035,bronze)
+        for j in range(3):
+            p=(i*(.135+j*.009),-.05+j*.044,1.668)
+            q=(i*(.155+j*.023),.069+.031*j,1.798+j*.044)
+            beam(p,q,.031,rim,.002,5)
+    # Curved horsehair crest, split into ribbons.
+    surface(CLOTH)
+    for j in range(9):
+        x=(j-4)*.012
+        path=[(x*.54,0,1.892),(x,-.039,1.992),(x,.081,2.045-abs(x)),
+              (x*.9,.22,2.014-j*.009),(x*1.22,.31,1.895-j*.013),(x*.7,.375,1.759+u(-.061,.091))]
+        for n,(a,b) in enumerate(zip(path,path[1:])):
+            beam(a,b,.031 if n<3 else .024,pick([cloth,'b6262e','66111b']),.008 if n==4 else .03,5)
+    detail('Chest',(0,0,1),True)
+
+def legs(i,s):
     x=i*.119
     begin()
-    beam((x,0,.943),(x,0,.539),.119,leather,.086,12)
-    ball(x,-.036,.56,.101,.108,.113,plate,2)
-    finish('Thigh'+s,(x,0,.944))
+    surface(CLOTH)
+    taper(x,0,[(.491,.078,.075),(.657,.107,.113),(.806,.114,.119),(.948,.11,.094)],mail)
+    surface(IRON)
+    taper(x,0,[(.606,.089,.095),(.676,.109,.121),(.798,.12,.128)],gun)
+    for z,w in [(.639,.102),(.749,.121)]: taper(x,0,[(z,w,w+.007),(z+.024,w+.003,w+.013)],leather)
+    taper(x,-.051,[(.462,.056,.081),(.543,.125,.128),(.582,.116,.117),(.646,.069,.102)],plate,12,.069)
+    surface(GILT)
+    for j in [-1,1]:
+        cord([(x,-.178,.536),(x+j*.089,-.142,.577),(x+j*.113,-.084,.586)],.008)
+    stud((x+i*.119,-.038,.547),.021)
+    detail('Thigh'+s,(x,0,.944),True)
     begin()
-    beam((x,0,.556),(x,0,.11),.094,mail,.056)
-    beam((x,-.06,.472),(x,-.04,.143),.073,plate,.04)
-    for z in [.154,.372,.46]: pot(x,0,z,.082+.042*z,.028,rim)
-    finish('Shin'+s,(x,0,.539))
+    surface(IRON)
+    taper(x,0,[(.094,.071,.072),(.163,.078,.082),(.345,.093,.122,.018),
+               (.431,.104,.121),(.486,.097,.097),(.551,.081,.075)],gun,16,.018)
+    for j in [-1,1]:
+        panel([(x,-.141,.463),(x+j*.088,-.061,.446),(x+j*.061,-.063,.149),(x,-.112,.127)],plate)
+        cord([(x+j*.087,-.068,.447),(x+j*.062,-.062,.164)],.007,bronze)
+    cord([(x,-.139,.46),(x,-.115,.13)],.008,silver)
+    for z,r in [(.152,.085),(.393,.112),(.458,.107)]:
+        taper(x,0,[(z,r,r*1.22),(z+.018,r+.003,r*1.24)],bronze if z!=.393 else leather)
+    detail('Shin'+s,(x,0,.539),True)
     begin()
-    ball(x,-.064,.089,.09,.176,.096,leather,2)
-    ball(x,-.147,.079,.094,.112,.066,steel,2)
-    finish('Boot'+s,(x,0,.117))
+    taper(x,0,[(.013,.093,.187,-.068),(.053,.099,.192,-.068),(.126,.089,.16,-.049),
+               (.195,.073,.082)],leather,16)
+    surface(IRON)
+    for k in range(4):
+        y=-.183+.044*k
+        taper(x,y,[(.05,.092,.084),(.097+.016*k,.092,.081),(.134+.014*k,.066,.036)],plate if k==0 else gun,12)
+        cord([(x-.081,y-.049,.089),(x,y-.05,.124+.014*k),(x+.081,y-.049,.089)],.007,bronze)
+    detail('Boot'+s,(x,0,.117),True)
+
+def sword():
+    surface(IRON)
+    # Diamond ground blade with silver edges, central fuller and a gilt ricasso.
+    for side in [-1,1]:
+        for j in [-1,1]:
+            def edge(y,t):
+                return (-.346+.029*j*(1-t),y,.785+side*t*.067)
+            panel([edge(-.196,0),edge(-.196,.78),edge(-.976,.57),edge(-.997,0)],gun if side<0 else plate)
+            panel([edge(-.196,.78),edge(-.196,1),edge(-.955,.74),edge(-.976,.57)],'dce9ef')
+            panel([edge(-.997,0),edge(-.976,.57),edge(-.955,.74),(-.346,-1.217,.785)],silver)
+        cord([(-.346+side*.031,-.207,.785),(-.346+side*.031,-.961,.785)],.006,mail)
+    surface(GILT)
+    for side in [-1,1]:
+        path=[(-.346,-.18,.785),(-.346+side*.117,-.181,.785),(-.346+side*.193,-.247,.801)]
+        cord(path,.022,rim)
+        stud(path[-1],.029)
+    beam((-.346,-.214,.785),(-.346,.237,.785),.032,leather)
+    for k in range(8):
+        y=-.151+k*.05
+        beam((-.346,y,.785),(-.346,y+.013,.785),.037,bronze)
+    stud((-.346,-.191,.785),.066)
+    stud((-.346,-.203,.841),.031,ruby)
+    stud((-.346,.261,.785),.062)
+
+def shield():
+    # Convex kite shield with a raised centre rib, two rims and inlaid heraldry.
+    outline=[(0,.447),(.283,.361),(.318,.147),(.251,-.109),(.142,-.32),(0,-.5),
+             (-.142,-.32),(-.251,-.109),(-.318,.147),(-.283,.361)]
+    def point(a,b,h=0):
+        return (.549-.92*a*a-.115*b*b+h,a,1.004+b)
+    def layer(scale,h,c):
+        pts=[point(x*scale,z*scale,h) for x,z in outline]
+        for a,b in zip(pts,pts[1:]+pts[:1]): panel([point(0,0,h),a,b] if h<0 else [point(0,0,h),b,a],c)
+        return pts
+    surface(IRON)
+    front=layer(1,0,gun)
+    back=layer(1,-.056,leather)
+    for k in range(10): panel([back[k-1],front[k-1],front[k],back[k]],bronze)
+    layer(.89,.01,'1f2530')
+    layer(.826,.021,'731424')
+    surface(GILT)
+    cord(front+[front[0]],.018,rim)
+    inner=[point(x*.867,z*.867,.025) for x,z in outline]
+    cord(inner+[inner[0]],.009,rim)
+    for a,b in zip(front,front[1:]+front[:1]):
+        stud((V(a)+V(b))*.5,.019)
+    crest(lambda x,z:point(x,z,.056),.223,rim)
+    for k in range(2):
+        beam((.584,0,1.004),(.629+k*.014,0,1.004),.087-k*.038,bronze if not k else ruby,n=10)
+
+def arms(i,s):
     begin()
-    beam((i*.245,0,1.418),(i*.297,0,1.104),.099,mail,.072)
-    for k in range(3):
-        ball(i*(.243+k*.024),0,1.463-k*.045,.135,.171,.087,plate if k!=1 else rim,2)
-    finish('Shoulder'+s,(i*.253,0,1.427))
+    x=i*.282
+    surface(IRON)
+    beam((i*.245,0,1.414),(i*.296,0,1.106),.105,mail,.077,14)
+    for j in range(3):
+        z=1.171+j*.046
+        taper(i*.289,0,[(z,.093,.092),(z+.034,.094,.098)],gun)
+    # Overlapping lames under a broad swept shoulder shell.
+    for j in range(3):
+        z=1.246+j*.069
+        w=.136+.011*j
+        taper(x,0,[(z,w,.163),(z+.061,w-.012,.151),(z+.168,.098,.129)],plate if j==2 else gun,16,.053)
+        taper(x,0,[(z-.006,w+.007,.176),(z+.013,w+.005,.174)],rim if j!=1 else silver)
+    taper(x,0,[(1.403,.159,.176),(1.47,.174,.189),(1.558,.119,.144),(1.603,.053,.068)],plate,16,.036)
+    surface(GILT)
+    for j in [-1,1]:
+        cord([(x+i*.161,0,1.451),(x+i*.078,j*.063,1.589),(x-i*.087,j*.084,1.561)],.014)
+        for k in [-1,0,1]: stud((x+.07*k,j*.17,1.451),.016)
+    beam((x+i*.024,0,1.551),(x+i*.145,.035,1.701),.051,bronze,.003)
+    detail('Shoulder'+s,(i*.253,0,1.427),True)
     begin()
-    beam((i*.297,0,1.104),(i*.318,0,.829),.096,steel,.056)
-    pot(i*.31,0,.867,.082,.047,rim)
-    ball(i*.318,0,.786,.076,.077,.094,leather,2)
-    if i<0:
-        beam((-.32,-.21,.791),(-.32,.27,.791),.032,wood)
-        line((-.47,-.159,.791),(-.17,-.159,.791),.023,rim)
-        for sign in [-1,1]:
-            add([(-.32,-.149,.74),(-.32,-.149,.846),(-.32,-1.115,.795),(-.32+sign*.027,-.149,.793)],[(0,2,3),(1,3,2)],'d4dee8')
-        ball(-.32,.26,.791,.056,.063,.056,rim)
-    else:
-        for r,x,c in [(.349,.369,rim),(.314,.387,'3e3533'),(.276,.4,cloth),(.115,.425,rim)]:
-            beam((x-.029,0,.974),(x,0,.974),r,c,n=16)
-        ball(.436,0,.974,.068,.122,.122,iron,2)
-    finish('Glove'+s,(i*.297,0,1.104))
-begin()
-for j in range(8):
-    for k in range(16):
-        def drape(n,m):
-            f=m/8
-            return ((n-8)*(.026+.014*f),.159+f*.137+sin(n*1.43)*.042,1.519-f*.916+.044*sin(n*.7)*f)
-        add([drape(k,j),drape(k+1,j),drape(k+1,j+1),drape(k,j+1)],[(0,1,2,3)],rim if k in [0,15] or j==7 else cloth,[.9,.54,.58,1.1])
-finish('Mantle',(0,.15,1.515))
+    surface(IRON)
+    taper(i*.319,0,[(.804,.064,.069),(.873,.069,.071),(.994,.091,.098),(1.091,.098,.101),(1.173,.071,.08)],gun)
+    for j in range(3):
+        z=.866+.061*j
+        w=.08+j*.008
+        taper(i*.319,0,[(z,w,w+.007),(z+.073,w+.016,w+.027)],plate,12,.047)
+        taper(i*.319,0,[(z,w+.008,w+.012),(z+.014,w+.009,w+.014)],rim)
+    taper(i*.34,0,[(.702,.056,.059),(.745,.087,.086),(.817,.087,.093),(.851,.068,.075)],leather)
+    for j in range(4):
+        y=-.059+j*.037
+        beam((i*.407,y,.804),(i*.407,y,.733),.026,steel,n=8)
+    if i<0: sword()
+    else: shield()
+    detail('Glove'+s,(i*.297,0,1.104),True)
+
+def mantle():
+    begin()
+    surface(CLOTH)
+    def drape(f,t,lift=0):
+        y=.168+t*.156+(.023+.022*t)*cos(f*pi*4.5+t)+.057*(1-f*f)
+        z=1.508-.974*t+(abs(f)**3*.224+.031*sin(f*10))*t**3
+        return (f*(.243+.108*t),y+lift,z)
+    for j in range(15):
+        for k in range(40):
+            a=k/20-1; b=a+.05; t=j/15; h=(j+1)/15
+            col=rim if k in [1,38] or j==13 else (lining if k in [0,39] or j==14 else cloth)
+            panel([drape(a,t),drape(b,t),drape(b,h),drape(a,h)],col)
+    surface(GILT)
+    # Embroidery follows the valleys of the cloth.
+    for j in range(18):
+        t=.206+j*.029
+        w=max(.019,.168-abs(t-.41)*.73)
+        for s in [-1,1]:
+            a=s*w/.305
+            if j%4 and j<13:
+                cord([drape(a,t,.01),drape(0,t+.075,.01)],.008,bronze)
+        cord([drape(0,t,.008),drape(0,t+.032,.008)],.014,rim)
+    detail('Mantle',(0,.15,1.515),True)
+
+harness()
+for side,name in [(-1,'L'),(1,'R')]:
+    legs(side,name)
+    arms(side,name)
+mantle()
+
 export('sentinel')
 for name in ['town','sentinel']: bpy.ops.import_scene.gltf(filepath=art+name+'.glb')
 bpy.ops.mesh.primitive_plane_add(size=90)
