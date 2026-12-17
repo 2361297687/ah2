@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cc5rt0wc85rok"
-path="res://.godot/imported/dialogue.png-bff27bc351ba17d6de3f8c5c0b403fc4.ctex"
+uid="uid://db6fxcpoc16"
+path="res://.godot/imported/paving.png-318cd1204ffa9e424ac5febdcb2af978.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://docs/dialogue.png"
-dest_files=["res://.godot/imported/dialogue.png-bff27bc351ba17d6de3f8c5c0b403fc4.ctex"]
+source_file="res://art/paving.png"
+dest_files=["res://.godot/imported/paving.png-318cd1204ffa9e424ac5febdcb2af978.ctex"]
 
 [params]
 

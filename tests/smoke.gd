@@ -1,35 +1,55 @@
 extends SceneTree
-
-func _initialize():
-	call_deferred("run")
+func _initialize(): call_deferred("run")
 
 func run():
-	var g = load("res://village.tscn").instantiate()
+	var g=load("res://town.tscn").instantiate()
 	root.add_child(g)
-	g.set_physics_process(false)
 	g.set_process(false)
 	await process_frame
-	assert(g.near==0)
-	assert(g.free_at(g.pos))
-	var j = g.hud.joy()
-	g.hud.pointer(0,j+Vector2(-72,0),true,false)
-	for k in 60: g._physics_process(1.0/60)
-	assert(g.pos.x < -2 and g.pos.x > -2.6, "Fountain blocking")
-	g.hud.pointer(0,j,false,false)
-	for i in [1,0,2]:
-		g._follow(1)
-		g.hud.pointer(0,g.project(g.people[i+1].position),true,false)
-		g.hud.pointer(0,Vector2.ZERO,false,false)
-		for step in 600:
-			g._physics_process(1.0/60)
-			assert(g.free_at(g.pos))
-			if g.talking>=0: break
-		print("NPC ",i," at ",g.pos," conversation ",g.talking)
-		assert(g.talking==i)
-		g.hud.pointer(1,g.hud.action(),true,false)
-		assert(g.page==1)
-		g.hud.pointer(1,g.hud.action(),true,false)
-		assert(g.talking==-1)
-	assert(g.visited.size()==3)
-	print("PASS")
+	var h=g.hud
+	assert(g.fires.size()==18)
+	var size=root.get_visible_rect().size
+	var anchor=g.cam.unproject_position(g.actor.position)/size
+	assert(anchor.distance_to(Vector2(.5,.49))<.001)
+	var top=g.cam.unproject_position(Vector3.UP*1.92)/size
+	assert(abs(anchor.y-top.y-.1)<.002)
+	for fps in [30,60,120]:
+		g.pos=Vector2.ZERO
+		g.set_view()
+		h.handle(0,h.stick()+Vector2(72,0),true,false)
+		for i in fps: g._process(1./fps)
+		assert(abs(g.pos.x-5.5)<.005 and g.actor.mode==2)
+		assert((g.cam.unproject_position(g.actor.position)/size).distance_to(anchor)<.001)
+		h.handle(0,h.stick(),false,false)
+		var p=g.pos
+		g._process(.05)
+		assert(g.pos==p and g.actor.mode==0)
+		print("Run, release, camera at ",fps," FPS passed")
+	g.pos=Vector2.ZERO
+	g.set_view()
+	h.handle(0,h.stick()+Vector2(28,0),true,false)
+	for i in 60: g._process(1./60)
+	assert(abs(g.pos.x-2.5)<.005 and g.actor.mode==1)
+	h.handle(0,h.stick(),false,false)
+	var goal=Vector2(-7.5,-2.0)
+	var pixel=g.cam.unproject_position(Vector3(goal.x,0,goal.y))
+	h.handle(100,pixel,true,false)
+	h.handle(100,pixel,false,false)
+	print(g.route)
+	assert(g.route.size()>1)
+	for i in 300:
+		g._process(1./60)
+		assert(g.nav.open(g.pos))
+	assert(g.pos.distance_to(goal)<.22)
+	g.pos=Vector2.ZERO
+	g.set_view()
+	pixel=g.cam.unproject_position(Vector3(0,0,3))
+	h.handle(100,pixel,true,false)
+	for i in 60: g._process(1./60)
+	h.handle(100,pixel,false,false)
+	assert(abs(g.pos.y-5.5)<.005)
+	assert(g.route.is_empty())
+	assert(not g.nav.open(Vector2(-3.67,-1.87)))
+	assert(not g.nav.open(Vector2(-10,-10)))
+	print("PASS: walk, click routing, press-and-hold, exclusion zones")
 	quit()

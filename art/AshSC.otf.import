@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://b3l6a0em6sai5"
-path="res://.godot/imported/VillageSC.otf-c60d3d35452d65f435a1e9c09c04e1c4.fontdata"
+uid="uid://bl6qukng61q0j"
+path="res://.godot/imported/AshSC.otf-fc1d4a0bd100f9b94c598ff333d8a82c.fontdata"
 
 [deps]
 
-source_file="res://art/VillageSC.otf"
-dest_files=["res://.godot/imported/VillageSC.otf-c60d3d35452d65f435a1e9c09c04e1c4.fontdata"]
+source_file="res://art/AshSC.otf"
+dest_files=["res://.godot/imported/AshSC.otf-fc1d4a0bd100f9b94c598ff333d8a82c.fontdata"]
 
 [params]
 

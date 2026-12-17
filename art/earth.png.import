@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://df8ovils506wg"
-path="res://.godot/imported/village.png-cb166862064260ab599877e12bd1897e.ctex"
+uid="uid://braabxhr4d0pi"
+path="res://.godot/imported/earth.png-a395ee5f176b26cd172b014eb05bd591.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://docs/village.png"
-dest_files=["res://.godot/imported/village.png-cb166862064260ab599877e12bd1897e.ctex"]
+source_file="res://art/earth.png"
+dest_files=["res://.godot/imported/earth.png-a395ee5f176b26cd172b014eb05bd591.ctex"]
 
 [params]
 

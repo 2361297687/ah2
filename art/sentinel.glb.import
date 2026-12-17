@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c5dlg7lhr868k"
-path="res://.godot/imported/lulu.glb-1266b679d84e40a7c9658a9fd1cc23d6.scn"
+uid="uid://do0snkpl8asqf"
+path="res://.godot/imported/sentinel.glb-4bbafe3a9e57cbea93c2d07728b6668b.scn"
 
 [deps]
 
-source_file="res://art/lulu.glb"
-dest_files=["res://.godot/imported/lulu.glb-1266b679d84e40a7c9658a9fd1cc23d6.scn"]
+source_file="res://art/sentinel.glb"
+dest_files=["res://.godot/imported/sentinel.glb-4bbafe3a9e57cbea93c2d07728b6668b.scn"]
 
 [params]
 
