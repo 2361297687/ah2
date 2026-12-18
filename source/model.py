@@ -16,7 +16,8 @@ def rgb(c):
 def tone(c,f):
     return (*[min(1,k*f) for k in rgb(c)],SURFACE)
 def begin():
-    global verts,faces,cols,origin,rot
+    global verts,faces,cols,origin,rot,fabric
+    fabric={}
     verts=[]; faces=[]; cols=[]; origin=V((0,0,0)); rot=Matrix.Identity(3)
 def place(x,y,z=0,a=0):
     global origin,rot
@@ -26,6 +27,9 @@ def finish(name,p=(0,0,0)):
     m.from_pydata([v-V(p) for v in verts],[],faces)
     att=m.color_attributes.new(name='Color',type='FLOAT_COLOR',domain='POINT')
     att.data.foreach_set('color',[n for col in cols for n in col])
+    if fabric:
+        layer=m.uv_layers.new(name="Banner")
+        layer.data.foreach_set("uv",[u for loop in m.loops for u in fabric.get(loop.vertex_index,(0,1))])
     ob=bpy.data.objects.new(name,m)
     ob.location=p
     bpy.context.collection.objects.link(ob)
@@ -79,6 +83,7 @@ GILT=.32
 CLOTH=.48
 TIMBER=.64
 MASON=.80
+BARK=.92
 SURFACE=1.
 def surface(f):
     global SURFACE
@@ -153,23 +158,40 @@ def arch(x,y,z,r,c):
             return (x+R*cos(a),y+b,z+R*sin(a))
         v=[p(l,R,b) for b in [-.215,.1] for l,R in [(.015,r),(.985,r),(.985,r+.31),(.015,r+.31)]]
         add(v,[(0,3,2,1),(4,5,6,7)]+[(i,(i+1)%4,(i+1)%4+4,i+4) for i in range(4)],pick(c))
-def flag(x,y,z,h,w):
-    # Ragged draped swallowtail with embroidered edging
+def flag(x,y,z,h,w,free=False,wall_y=None):
+    """Positive UV offset selects the cloth in a combined mesh. Top seam is pinned."""
+    old=SURFACE
+    surface(IRON)
     line((x-w*.66,y,z),(x+w*.66,y,z),.041,iron)
-    for i in [-1,1]: ball(x+i*w*.66,y,z,.079,.079,.103,gold)
+    surface(GILT)
+    for side in [-1,1]:
+        ball(x+side*w*.66,y,z,.079,.079,.103,gold)
+        for d in [.36,.55]:
+            a=x+side*d*w
+            if wall_y is not None and d==.55:
+                line((a,wall_y,z),(a,y,z),.041,iron)
+            else:
+                line((a-.022,y,z),(a+.022,y,z),.057,'a77b3c')
+    beam((x-.05,y,z),(x+.05,y,z),.058,'b1813a')
+    surface(CLOTH)
+    def point(i,t):
+        q=i/19
+        # Continuous folds. The edge of the swallowtail never exceeds its nominal drop.
+        rip=.05*(.5+.5*sin(9*i))*(t**7)
+        pleat=.044*cos(15*q+1.8*t)*sin(t*pi*.5)
+        return (x+(q-.5)*w,y-.014-pleat-.084*sin(t*pi),z-h*t*(1-.29*abs(q-.5)*2)+rip)
     for k in range(19):
-        def point(i,t):
-            q=i/19
-            return (x+(q-.5)*w+.13*t*t,y-.094*cos(q*16)-.13*sin(t*pi),z-(h-abs(q-.5)*.82)*t)
         for j in range(6):
-            v=[point(k,j/6),point(k+1,j/6),point(k+1,(j+1)/6),point(k,(j+1)/6)]
-            if j==5: v[2]=(v[2][0],v[2][1],v[2][2]+u(-.14,.21))
-            add(v,[(0,3,2,1)],'b07a3f' if k in [1,17] else pick(['831319','991a1c','70191d']))
-    Y=y-.31
-    for i in [-1,1]:
-        line((x,Y,z-.33),(x+i*.24*w,Y,z-.82),.031,gold)
-        line((x+i*.24*w,Y,z-.82),(x,Y,z-1.23),.031,gold)
-    beam((x,Y,z-.55),(x,Y,z-1.73),.05,bone,.01)
+            pair=[(k,j/6),(k+1,j/6),(k+1,(j+1)/6),(k,(j+1)/6)]
+            # Keep the existing random sequence and give the hem a worn colour.
+            wear=u(.84,1.06) if j==5 else 1.
+            color='ad772e' if k in [1,17] else pick(['791420','861424','700f19'])
+            start=len(verts)
+            add([point(i,t) for i,t in pair],[(0,3,2,1)],color,[1,1,wear,wear])
+            for n,(i,t) in enumerate(pair):
+                fabric[start+n]=((4 if free else 2)+i/19,1-t)
+    surface(old)
+
 def brazier(x,y,z,r,emit=True):
     pot(x,y,z,.16*r,.65*r,iron,.098*r)
     pot(x,y,z+.5*r,.11*r,.27*r,iron,.299*r)
@@ -373,7 +395,7 @@ def mansion(style):
                     cube(0,-3.704,3.429+j*.064,2.943,.157,.057,pick(woods))
                 creeper(-.83,-3.879,3.577,.82)
             brazier(1.37,-3.22,.79,.91,False)
-            flag(-1.565,-3.543,4.798,2.276,.698)
+            flag(-1.565,-4.52 if style==0 else -3.92,4.798,2.276,.698,wall_y=-3.04)
     place(0,0)
     slates(4.114,7.256,peak-4.793,0,peak,21,19,palette)
     # Chimney with staggered stone courses and twin flues.
@@ -412,32 +434,148 @@ def houses(sites):
     random.seed(21)
     for _ in range(14000): random.getrandbits(32)
 
+def blockwork(x,y,z,w,d,h,c,cut=.055,bevel=.029):
+    """Weathered eight-sided block with a bright upper arris and recessed base."""
+    r=min(cut,.29*min(w,d))
+    b=min(bevel,h*.22,r*.82)
+    v=[]; f=[]
+    for j,(level,gap) in enumerate([(-h/2,b),(-h/2+b,0),(h/2-b,0),(h/2,b)]):
+        W=w/2-gap; D=d/2-gap
+        outline=[(-W+r,-D),(W-r,-D),(W,-D+r),(W,D-r),(W-r,D),(-W+r,D),(-W,D-r),(-W,-D+r)]
+        v.extend([(x+a,y+dy,z+level) for a,dy in outline])
+        if j:
+            for i in range(8):
+                k=(j-1)*8+i; n=(j-1)*8+(i+1)%8
+                f.append((k,n,n+8,k+8))
+    f.append(tuple(range(24,32)))
+    add(v,f,c,[f for f in [.47,.71,.94,1.17] for _ in range(8)])
+
 def tree(x,y,h):
     begin()
     place(x,y)
     block(x,y,.64,.64,h*.43)
+    rng=random.Random(int((x+51)*3511+(y+49)*241))
+    bark=['40352f','51443b','69574b','463b36','594a42']
+    leaf=['96502b','a66934','c67b3b','753a26','52311f','793923','8c5129']
+    surface(BARK)
+    def limb(points,radii,n,roots=False):
+        """Joined rings along a swept centreline. Vary the ribs along the trunk."""
+        axis=(points[-1]-points[0]).normalized()
+        a=axis.orthogonal().normalized()
+        b=axis.cross(a)
+        v=[]; f=[]; shade=[]
+        profile=[rng.uniform(.87,1.11)*(.81 if i%3==0 and n>=9 else 1.) for i in range(n)]
+        for k,p in enumerate(points):
+            for i in range(n):
+                angle=tau*i/n+.125*k
+                v.append(p+radii[k]*profile[i]*(cos(angle)*a+sin(angle)*b))
+                shade.append((.43 if n>=8 and i%3==0 else 1.)*(.47 if roots else .77 if k==0 else 1.))
+                if k:
+                    r=(k-1)*n+i
+                    q=(k-1)*n+(i+1)%n
+                    f.append((r,q,q+n,r+n))
+        if radii[-1]>.029: f.append(tuple(range(len(v)-n,len(v))))
+        add(v,f,rng.choice(bark),shade)
+    def leaves(p):
+        surface(CLOTH)
+        # Small russet sprays near the outer twigs, with open spaces between them.
+        for i in range(rng.randint(6,12)):
+            a=rng.random()*tau
+            off=V((cos(a),sin(a),rng.uniform(-.9,.4)))
+            w=V((-sin(a),cos(a),.2))*rng.uniform(.037,.076)
+            root=p+off*rng.uniform(0,.129)
+            end=root+off*rng.uniform(.145,.287)
+            middle=root.lerp(end,.52)
+            add([root,middle+w,end,middle-w,middle+V((0,0,.047))],
+                [(0,3,4),(4,3,2),(2,1,4),(0,4,1)],rng.choice(leaf),[.44,.79,1.15,.68,1.16])
+        surface(BARK)
     def twig(p,angle,s,width,it):
         v=V((cos(angle)*s,sin(angle)*s,u(.45,1.4)*s))
         if it==4: v=V((.21,.15,h*.36))
         end=p+v
         mid=p+v*.55+V((u(-.22,.22)*s,u(-.2,.2)*s,.075))
-        beam(p,mid,width,'312922',width*.81,6)
-        beam(mid,end,width*.81,'40352f',width*.57,6)
+        if it==4:
+            limb([p,mid*.29,mid*.67,mid,mid.lerp(end,.65),end],
+                 [.615,.446,.372,.326,.277,.234],18)
+        elif it>=2:
+            bend=p.lerp(mid,.52)+V((.054*sin(angle),-.081*cos(angle),-.067))
+            limb([p,bend,mid,end],[width*1.22,width,.82*width,width*.58],9 if it==3 else 6)
+        else:
+            limb([p,mid,end],[width,.59*width,.34*width if it else .003],4 if it else 3)
+            if it==0 and rng.random()<.31: leaves(end)
         if it:
             for j in [-1,1]:
                 twig(end,angle+j*u(.42,1.53),s*u(.49,.8),width*.54,it-1)
             if it>=2: twig(mid,angle+2,s*.58,width*.51,it-1)
     twig(V((0,0,0)),u(0,6),h*.31,.408,4)
-    for i in range(8):
-        beam((0,0,.74),(cos(i*2.4)*.93,sin(i*2.4)*.93,0),.19,'37312b',.025)
-    finish('Ash'+str(len(obs)))
-def barrel(x,y):
-    pot(x,y,0,.346,.54,pick(woods),.408)
-    pot(x,y,.54,.408,.54,pick(woods),.34)
-    for z in [.09,.32,.76,1.01]: pot(x,y,z,.367+min(z,1-z)*.132,.052,iron)
-    for k in range(9):
-        a=tau*k/9
-        line((x+cos(a)*.34,y+sin(a)*.34,0),(x+cos(a)*.408,y+sin(a)*.408,.54),.012,iron)
+    for i in range(9):
+        a=tau*i/9
+        r=V((cos(a),sin(a),0))
+        limb([r*.18+V((0,0,rng.uniform(.55,1.11))),r*.39+V((0,0,.27)),
+              r*.66+V((0,0,.083)),r*rng.uniform(.95,1.38)+V((.13,-.07,-.064))],
+             [.15,.183,.109,.014],7,True)
+    surface(TIMBER)
+    # Old branch scars and bracket fungi.
+    for k in range(3):
+        a=rng.uniform(3.94,5.61)
+        q=V((cos(a),sin(a),.57))
+        start=V((.076,.041,.56+.44*k))+q*.213
+        end=start+q*rng.uniform(.17,.27)
+        beam(start,end,.107,'382d26',.075,8)
+        beam(end,end+q*.011,.058,'977356',.051,8)
+    for j in range(5):
+        a=4.1+.45*cos(6.8*j)
+        ball(.05+.325*cos(a),.032+.324*sin(a),.45+.102*j,.133,.096,.043,'875d3c')
+    surface(1.)
+    trunk=finish('Ash'+str(len(obs)))
+    trunk.data.shade_smooth()
+
+def barrel(x,y,z=0):
+    # Individual oak staves follow a convex profile between the two chimes.
+    wood_a,wood_b=pick(woods),pick(woods)
+    rng=random.Random(int(510*x+439*y))
+    offset=rng.random()*tau
+    def point(a,r,h):
+        return (x+r*cos(a+offset),y+r*sin(a+offset),z+h)
+    def radius(t): return .337+.071*sin(pi*t/1.08)
+    surface(TIMBER)
+    pot(x,y,z,.33,1.041,'2c1e17',n=16)
+    for k in range(16):
+        a=k*tau/16+.007; b=a+tau/16-.014
+        tip=1.092+rng.uniform(-.006,.011)
+        vs=[]; faces_b=[]
+        for j,t in enumerate([.008,.235,.51,.77,1.045,tip]):
+            r=radius(t)
+            if j==5: r-=.012
+            vs.extend([point(a,r-.008,t),point((a+b)*.5,r+.001,t),point(b,r-.008,t)])
+            if j:
+                for i in range(3*j-3,3*j-1):
+                    faces_b.append((i,i+1,i+4,i+3))
+        add(vs,faces_b,rng.choice([wood_a,wood_b,'8b5630','906344','734d31','a1724b']),
+            [v*q for v in [.44,.83,1.07,.93,.83,1.27] for q in [.66,1.,.82]])
+        panel([vs[-3],vs[-1],point(b,.298,tip),point(a,.298,tip)],'a97b4d')
+    # Recessed lid, seams and a wooden stopper.
+    for j in range(7):
+        a=-.304+j*.087
+        b=a+.082
+        l=sqrt(.313**2-a*a); r=sqrt(.313**2-b*b)
+        panel([(x+a,y-l,z+1.052),(x+b,y-r,z+1.052),(x+b,y+r,z+1.052),(x+a,y+l,z+1.052)],
+              rng.choice(['976640','795033','815836','90603b']))
+    pot(x+.153,y-.114,z+1.05,.055,.024,'543524',n=9)
+    surface(IRON)
+    for h in [.048,.286,.79,1.012]:
+        # Open bands, leaving the lid and the surrounding wood visible.
+        for k in range(16):
+            a=tau*k/16; b=tau*(k+1)/16
+            path=[(h-.034,.004),(h-.022,.014),(h+.025,.014),(h+.034,.004)]
+            for j in range(3):
+                lo,hi=path[j:j+2]
+                panel([point(angle,radius(t)+d,t) for angle,(t,d) in [(a,lo),(b,lo),(b,hi),(a,hi)]],
+                      ['332c25','49413a','938070'][j])
+            if k%2==0:
+                ball(*point(a,radius(h)+.014,h),.019,.019,.019,'ae8553')
+    surface(1.)
+
 def cart(x,y,a):
     begin()
     place(x,y,0,a)
@@ -457,33 +595,130 @@ def cart(x,y,a):
                 line((X,Y,.77),p(k),.031,'906144')
             beam((X-.146,Y,.77),(X+.146,Y,.77),.14,iron)
         line((i*.81,-1.29,.774),(i*.81,-3.3,.13),.073,wood)
-    barrel(.24,.48)
+    barrel(.24,.48,.892)
     finish('Wagon'+str(len(obs)))
 def monument(x,y):
     begin()
     place(x,y,0,-.52)
     block(x,y,2.7,2.7,4.38,-.52)
+    rock='81796e'; chalk='b2a591'; white='c8bca4'; slate='47464b'; bronze='956436'
+    surface(MASON)
     for i in range(4):
-        cube(0,0,.127+.26*i,3-.35*i,3-.35*i,.24,pick(stones))
-    cube(0,0,1.77,1.61,1.61,1.55,'504947')
-    for j in [-1,1]:
-        for k in [-1,1]:
-            pot(.77*j,.77*k,1,.136,1.57,'a39781')
-            pot(.77*j,.77*k,2.55,.182,.82,iron,.01)
-    for z in [1.17,2.38,2.59]: cube(0,0,z,1.94,1.94,.16,'887c6b')
-    pot(0,0,2.69,.54,1.29,'514e50',.34)
-    ball(0,0,4,.53,.36,.54,'6e6661',2)
-    ball(0,-.077,4.65,.32,.3,.424,'83786b',2)
-    ball(0,-.276,4.62,.229,.186,.258,iron)
+        span=3-.35*i
+        blockwork(0,0,.127+.26*i,span,span,.252,pick(stones),.21,.033)
+        blockwork(0,0,.195+.26*i,span+.031,span+.031,.065,rock,.209,.016)
+    blockwork(0,0,1.77,1.593,1.593,1.55,slate,.152)
+    for z,w,t,c in [(1.105,1.956,.163,rock),(1.23,1.811,.084,bronze),
+                    (2.304,1.772,.083,bronze),(2.405,1.858,.126,rock),
+                    (2.513,2.028,.092,chalk),(2.611,1.94,.104,'726b61')]:
+        blockwork(0,0,z,w,w,t,c,.142,.023)
+    for a in range(4):
+        place(x,y,0,-.52+a*pi/2)
+        for j in range(3):
+            X=(j-1)*.361
+            panel(vault_pts(X,-.812,1.274,.167,.968)[::-1],rock)
+            panel(vault_pts(X,-.828,1.314,.14,.889)[::-1],'302d30')
+            frame(vault_pts(X,-.853,1.293,.161,.946),.021,chalk,5)
+            board((X,-.854,1.452),(X,-.854,2.067),.043,.038,bronze)
+            ball(X,-.872,1.905,.075,.045,.102,bronze)
+        taper(.732,-.732,[(1.202,.161,.161),(1.349,.161,.161),(1.432,.096,.096),
+                         (2.113,.096,.096),(2.264,.169,.169),(2.399,.169,.169)],chalk,12,.1)
+        taper(.732,-.732,[(2.652,.147,.147),(2.741,.151,.151),(2.852,.099,.099),
+                         (2.937,.123,.123),(3.277,.006,.006)],slate,8)
+        for t in [1.419,2.123,2.879]:
+            pot(.732,-.732,t,.129,.054,bronze,n=8)
+    place(x,y,0,-.52)
+    # Robed guardian. Folded fabric fans out over a circular carved plinth.
+    for z,r,h,c in [(2.665,.742,.072,slate),(2.737,.677,.057,chalk),(2.795,.59,.034,bronze)]:
+        pot(0,0,z,r,h,c,n=24)
+    taper(0,0,[(2.82,.47,.329),(2.895,.458,.34),(3.216,.359,.31),
+               (3.562,.302,.239),(3.729,.291,.241)],rock,32,.102)
+    for k in range(14):
+        a=tau*k/14
+        frame([(sin(a+.14)*.304,-cos(a+.14)*.247,3.648),
+               (sin(a+.042)*.389,-cos(a+.042)*.329,3.199),
+               (sin(a)*.496,-cos(a)*.369,2.89)],.021,chalk,5)
+    taper(0,0,[(3.532,.304,.275),(3.712,.322,.275),(3.992,.454,.351),
+               (4.135,.413,.298),(4.272,.20,.217)],chalk,18,.061)
+    for z in [3.656,3.75,3.844]:
+        taper(0,0,[(z,.341+(z-3.65)*.39,.314),(z+.046,.339+(z-3.65)*.39,.312)],rock,16)
+    # Broad stone feathers with ridged vanes and recessed channels.
+    def feather(start,end,r,c):
+        A=V(start); B=V(end)
+        D=B-A
+        N=V((D.z,0,-D.x)).normalized()
+        levels=[(0,.21),(.26,.89),(.58,1),(.818,.676),(1,.015)]
+        vs=[]; fs=[]
+        for j,(t,w) in enumerate(levels):
+            P=A.lerp(B,t)+N*(.063*sin(pi*t))
+            vs.extend([P-N*w*r,P+V((0,-.099*w,0)),P+N*w*r,P+V((0,.025,0))])
+            if j:
+                for k in range(4):
+                    i=(j-1)*4+k; n=(j-1)*4+(k+1)%4
+                    fs.append((i,n,n+4,i+4))
+        add(vs,fs,c,[q*f for f in [.4,.78,.91,1.08,1.29] for q in [.59,1.14,.82,.46]])
     for i in [-1,1]:
-        beam((i*.4,0,4.09),(i*.03,-.55,3.93),.19,'8a7961',.14)
         for j in range(12):
-            beam((i*.34,.12,3.44+j*.054),(i*(.63+.078*j),.25,3.41+j*.205),.135,pick(stones),.016)
-    beam((0,-.57,4.38),(0,-.57,2.67),.056,'c7a97d',.012)
-    line((-.336,-.57,3.78),(.336,-.57,3.78),.04,gold)
-    flag(0,-1,2.52,1.31,.84)
+            f=j/11
+            feather((i*(.221+.48*f),.27,3.793+.572*f),
+                    (i*(.738+1.13*sin(f*2.239)),.199+.313*f,3.06+2.597*f),
+                    .118+.047*sin(f*pi),pick(stones))
+        for j in range(12):
+            f=j/11
+            feather((i*(.28+.202*f),.176,3.837+.363*f),
+                    (i*(.612+ .801*sin(f*2.166)),.037+.17*f,3.422+1.745*f),
+                    .129,[rock,chalk,'a79a85'][j%3])
+        for j in range(7):
+            feather((i*.29,.071,4.),(i*(.59+.387*sin(j*.45)),.021,3.592+.181*j),.121,white)
+        # Cuirass, segmented pauldrons, elbows and gauntlets.
+        for j in range(3):
+            z=3.94+.079*j
+            taper(i*.411,0,[(z,.216,.211),(z+.094,.187,.201),(z+.194,.093,.093)],
+                  chalk if j!=1 else rock,12,.087)
+        elbow=(i*.469,-.173,3.791)
+        beam((i*.423,-.036,4.135),elbow,.163,rock,.111,10)
+        beam(elbow,(i*.132,-.49,3.955),.132,chalk,.106,12)
+        for f in [.32,.63,.92]:
+            p=V(elbow).lerp(V((i*.132,-.49,3.955)),f)
+            beam(p,p+V((-.027*i,-.029,.011)),.134,rock,.129,10)
+        ball(i*.074,-.512,3.963,.123,.115,.105,white,2)
+        for f in range(3):
+            beam((i*(.037+f*.043),-.615,3.988),(i*(.037+f*.043),-.618,3.922),.021,chalk)
+    # Cowl, inset mask and fluted radiating nimbus.
+    taper(0,0,[(4.138,.331,.313),(4.324,.294,.298),(4.559,.233,.235,-.051),
+              (4.709,.149,.162,-.021),(4.818,.009,.014,.036)],rock,18,.025)
+    ball(0,-.261,4.453,.187,.117,.233,'302c2a',2)
+    for i in [-1,1]:
+        frame([(0,-.321,4.71),(i*.152,-.318,4.568),(i*.209,-.319,4.336),
+               (i*.301,-.249,4.195)],.044,white,7)
+        panel([(0,-.398,4.512),(i*.123,-.361,4.559),(i*.098,-.353,4.344),
+               (0,-.405,4.251)],chalk)
+        line((i*.013,-.416,4.46),(i*.112,-.38,4.504),.015,'3d3731')
+    surface(GILT)
+    for r in [.426,.493]:
+        frame([(r*cos(k*tau/32),.257,4.492+r*sin(k*tau/32)) for k in range(33)],.026,bronze,6)
+    for j in range(17):
+        a=pi*j/16
+        r=.6 if j%2 else .75
+        beam((.475*cos(a),.257,4.492+.475*sin(a)),(r*cos(a),.257,4.492+r*sin(a)),.038,'c99444',.001,6)
+    # A downward-pointing blade, guarded by a gold crosspiece.
+    surface(IRON)
+    for i in [-1,1]:
+        panel([(0,-.637,2.842),(i*.098,-.562,3.71),(i*.07,-.561,3.843),(0,-.641,3.861)],white)
+    surface(GILT)
+    frame([(-.413,-.542,3.731),(-.298,-.55,3.847),(0,-.55,3.812),
+           (.298,-.55,3.847),(.413,-.542,3.731)],.042,'c59958',7)
+    pot(0,-.553,3.831,.042,.41,bronze)
+    ball(0,-.55,4.227,.081,.081,.106,gold,2)
+    ball(0,-.617,3.813,.087,.052,.119,'a32416',2)
+    # Cantilever the pinned seam clear of the 1.014 m cornice.
+    for i in [-1,1]:
+        beam((i*.521,-.84,2.524),(i*.521,-1.228,2.524),.046,bronze)
+    flag(0,-1.224,2.524,1.172,.901)
+    surface(1.)
     for i in [-1,1]: brazier(i*1.07,-1.02,.61,.91)
-    finish('Shrine'+str(len(obs)))
+    detail('Shrine'+str(len(obs)),smooth=True)
+
 # The market square, north gate and winding lanes
 houses([(-10,10,.68),(10.7,11,-.77),(-18,.4,1.18),(19,1,-1.15),(-15,-16,2.21),(15,-16,-2.29),(17,-29,2.97),(19,-21,-2),(-20,21,.78),(21,22,-.5),(-5,23,.14)])
 monument(6.64,1.77)
@@ -514,7 +749,7 @@ for x,y,a in [(-6.35,2,.32),(9,-5,-1),(-14,-5,.41),(-3,-15,.58),(2.98,11.6,-.46)
     beam((0,0,3.7),(0,0,4.08),.12,iron,.006)
     line((0,0,2.1),(1,0,3.3),.049,wood)
     line((-.3,0,3.3),(1.55,0,3.3),.064,wood)
-    flag(.92,0,3.25,2.25,.89)
+    flag(.92,0,3.25,2.25,.89,True)
     for i in range(4): pot(0,0,.18+i*.94,.134,.078,iron)
 place(0,0)
 for x,y,a in [(-6,-5.5,-.68),(-1,14,.77),(12,-9,.72),(17,6,-.7),(-17,12,.94),(3.65,-15,.62)]:
@@ -524,19 +759,70 @@ for x,y,a in [(-6,-5.5,-.68),(-1,14,.77),(12,-9,.72),(17,6,-.7),(-17,12,.94),(3.
         pot(i-2,0,0,.108,u(1,1.34),wood,.083)
     for z in [.37,.86]: cube(0,0,z,4.62,.149,.173,pick(woods))
 place(0,0)
-# outer curtain walls
-for a in [0,pi/2,pi,-pi/2]:
+finish('Courtyard')
+# Separate ramparts so a distant wall is culled before its masonry is submitted.
+def rampart(a,index):
+    if a not in [0,pi]:
+        # Reuse the intact north wall, including its stonework and buttresses.
+        shared=bpy.data.objects['Rampart0'].copy()
+        shared.name='Rampart'+str(index)
+        shared.rotation_euler.z=a
+        bpy.context.collection.objects.link(shared)
+        for _ in range(9*46+41): pick(stones)
+        return
+    begin()
     place(0,0,0,a)
+    surface(MASON)
+    rng=random.Random(904+index)
     for j in range(9):
         for k in range(46):
-            x=k*1.1-25+(j%2)*.4
+            x=k*1.1-25+(j%2)*.531
             col=pick(stones)
-            if a!=pi or abs(x)>4: cube(x,24,j*.41,.99,.8,.399,col)
+            if a==pi and abs(x)<4: continue
+            blockwork(x,24,j*.41,1.089,rng.uniform(.944,1.069),.402,col,rng.uniform(.048,.116),.034)
+    # Recessed mortar, scarp and dressed coping, with a real break at the gate.
+    for sign in [-1,1]:
+        end=3.75 if a==pi else 0.
+        width=25.-end
+        x=sign*(25.-width/2)
+        cube(x,24,1.58,width,.825,3.39,'312f32')
+        for z,d,h,c in [(.135,1.31,.25,'565054'),(.413,1.193,.155,rock_color),
+                        (2.976,1.163,.11,rock_color),(3.442,1.267,.162,'454249'),
+                        (3.534,1.334,.107,'888076')]:
+            blockwork(x,24,z,width,d,h,c)
     for k in range(41):
         x=k*1.25-25
         col=pick(stones)
-        if a!=pi or abs(x)>4: cube(x,24,3.77,.77,.78,.89,col)
-finish('Outskirts')
+        if a==pi and abs(x)<4: continue
+        blockwork(x,24,3.821,.722,.96,.543,col)
+        blockwork(x,24,4.165,.807,1.071,.172,rock_color,.081,.043)
+        for s in [-1,1]:
+            blockwork(x,24+s*.532,3.215,.267,.272,.344,'5e5854')
+    for x in [-23,-17,-11,-6,0,6,11,17,23]:
+        if a==pi and x==0: continue
+        for k in range(8):
+            blockwork(x,24,.19+k*.437,1.18 if k<2 else .974,1.871 if k<2 else 1.578,.428,
+                      rng.choice(['595655','655f5b','736f6b']),.119)
+        for z,d,w,h,c in [(.118,2.06,1.361,.26,rock_color),(.914,1.869,1.199,.146,'7e756d'),
+                         (2.931,1.744,1.065,.133,rock_color),(3.48,1.913,1.257,.319,rock_color),
+                         (3.814,1.69,1.174,.371,'544d49'),(4.132,1.843,1.36,.252,'877e75')]:
+            blockwork(x,24,z,w,d,h,c,.117)
+        for s in [-1,1]:
+            panel(vault_pts(x,24+s*.801,1.59,.182,1.124)[::s],rock_color)
+            panel(vault_pts(x,24+s*.807,1.65,.091,.989)[::s],'241f20')
+            blockwork(x,24+s*.87,1.502,.594,.262,.152,'726861')
+    # A few trailing vines over the caps. Keep world scatter independent of this dressing.
+    state=random.getstate()
+    random.seed(864+index)
+    for k in [-22,-15,-9,-5,7,14,20]:
+        for s in [-1,1]:
+            creeper(k,24+.71*s,3.662,u(.93,2.33))
+    random.setstate(state)
+    surface(1.)
+    finish('Rampart'+str(index))
+rock_color='81786f'
+for index,a in enumerate([0,pi/2,pi,-pi/2]): rampart(a,index)
+
 begin()
 for k in range(4700):
     x=u(-24,24); y=u(-24,24)
@@ -563,23 +849,41 @@ def burial_ground():
     for sign in [-1,1]:
         x=sign*4.23
         block(x,-24,1.89,2.04,5.1)
+        surface(MASON)
         for j in range(12):
             w=1.88 if j in [0,1,8,11] else 1.62
-            cube(x,-24,.21+j*.412,w,w,.4,pick(stones))
+            col=pick(stones)
+            blockwork(x,-24,.21+j*.412,w,w,.408,col,.132,.048)
+            if j>1 and j<11:
+                for i in [-1,1]:
+                    for k in [-1,1]:
+                        blockwork(x+i*.787,-24+k*.787,.21+j*.412,.357,.357,.406,
+                                  '918575' if j%2 else '827870')
+        for h,w,c in [(.12,2.031,'554e49'),(.84,1.948,rock_color),(2.142,1.924,'897a68'),
+                      (3.731,1.96,rock_color),(4.592,1.967,'5e5347'),(4.96,2.111,rock_color)]:
+            blockwork(x,-24,h,w,w,.143,c,.108)
         for i in [-1,1]:
+            panel(vault_pts(x,-24+i*.845,1.051,.309,.994)[::i],'25232a')
+            for j in [-1,0,1]: pot(x+j*.106,-24+i*.853,1.04,.026,.813,iron)
+            blockwork(x,-24+i*.857,1.009,.789,.303,.139,'a99a7d')
             for j in [-1,1]:
-                cube(x+i*.68,-24+j*.68,5.17,.49,.49,.56,stones[1])
-                pot(x+i*.68,-24+j*.68,5.45,.161,.62,iron,.012)
-        flag(x,-25.05,4.78,2.54,.92)
+                blockwork(x+i*.708,-24+j*.708,5.28,.524,.524,.565,stones[1])
+                blockwork(x+i*.708,-24+j*.708,5.564,.616,.616,.123,rock_color)
+                taper(x+i*.708,-24+j*.708,[(5.628,.18,.18),(5.863,.118,.118),
+                    (5.936,.158,.158),(6.344,.001,.001)],iron,8)
+            beam((x+i*.528,-24.8,4.78),(x+i*.528,-25.263,4.78),.048,'a8895a')
+        flag(x,-25.246,4.78,2.48,.92)
+        surface(1.)
+
         brazier(x-sign*.93,-24.77,1.48,1.16)
         for k in range(12):
             X=sign*(6.1+k*.92)
             for j in range(4):
-                cube(X,-46,.236+j*.472,.91,.634,.46,pick(stones))
+                blockwork(X,-46,.236+j*.472,.91,.634,.46,pick(stones))
         for k in range(24):
             y=-25-k*.888
             for j in range(3):
-                cube(sign*13,y,.236+j*.472,.72,.863,.46,pick(stones))
+                blockwork(sign*13,y,.236+j*.472,.72,.863,.46,pick(stones))
         # Grave markers and broken shrines.
         for j in range(11):
             x=sign*u(7.5,11.9)

@@ -18,6 +18,26 @@ varying float finish;
 varying vec3 local_p;
 
 void vertex(){
+	// Blender's U offset identifies wall hangings and free standards.
+	// Keep the pole still, and move the furthest edge the most.
+	if(kind==1 && UV.x>1.5){
+		float loose=step(3.5,UV.x);
+		float u=UV.x-2.-2.*loose;
+		float depth=clamp(UV.y,0.,1.);
+		vec3 base=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+		float phase=dot(base.xz,vec2(.38,.27));
+		float ripple=TIME*4.6-phase-5.6*depth-1.7*u;
+		float wind=sin(TIME*2.43-phase-2.9*depth);
+		float flap=sin(ripple);
+		float curve=depth*depth;
+		float side=(.115+.076*wind+.041*flap)*curve;
+		float outflow=depth*(.074+.052*wind+.052*flap);
+		VERTEX.x+=side*(.68+.98*loose);
+		VERTEX.y+=curve*(.055+.038*flap+.045*wind);
+		VERTEX.z+=outflow*(1.+loose);
+		NORMAL=normalize(NORMAL+vec3(.22*depth*cos(ripple),.18*depth*wind,0.));
+	}
+
 	point=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	norm=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 	hot=vec3(0.);
@@ -117,6 +137,34 @@ void fragment(){
 			c=COLOR.rgb*(1.02+dot(timber,vec3(.47,.22,.17)));
 		} else if(finish<.88){
 			c*=1.+.37*t.r+.27*t.g;
+		} else if(finish<.96){
+			// Long bark plates and narrow fissures, bending with knots.
+			vec2 axis=vec2(local_p.x+.82*local_p.z,local_p.y);
+			vec3 knot=texture(grain,axis*vec2(.34,.15)).rgb-.5;
+			vec2 uv=axis*vec2(1.44,.135)+vec2(.24*knot.r+.052*knot.g,0.);
+			vec3 ridges=texture(grain,uv).rgb;
+			float split=1.-smoothstep(.21,.45,ridges.g+.23*knot.r);
+			float moss=smoothstep(.46,.68,ridges.r+knot.r*.37)*(1.-smoothstep(.5,1.72,point.y));
+			c*=clamp(1.12+.56*knot.g+.61*(ridges.r-.5)+.47*(ridges.b-.5)-.53*split,.39,1.66);
+			c=mix(c,c*vec3(.89,1.29,.76),moss);
+		}
+		if(kind==1 && UV.x>1.5){
+			// Woven spear-and-sun badge, sampled on the deforming cloth.
+			float x=abs(UV.x-2.5-2.*step(3.5,UV.x));
+			float v=UV.y;
+			float diamond=abs(x+.94*abs(v-.409)-.237);
+			float outline=abs(x+.94*abs(v-.409)-.293);
+			float spear=max(x-.027*(1.18-v),abs(v-.455)-.326);
+			float wing=abs(x+.94*abs(v-.395)-.128);
+			float bands=min(abs(x-.421)-.021,abs(x-.364)-.006);
+			float stamp=min(min(diamond-.029,outline-.007),min(spear,wing-.012));
+			float seam=min(bands,abs(v-.952)-.01);
+			float a=clamp(fwidth(UV.x)*.47,.002,.04);
+			float gild=1.-smoothstep(-a,a,min(seam,stamp));
+			float folds=.77+.24*cos(x*16.+v*2.5+.38*sin(TIME*4.6-v*6.));
+			float value=clamp(COLOR.r*1.31+.51,.68,1.8);
+			vec3 silk=mix(vec3(.58,.044,.088),vec3(1.,.715,.303),gild);
+			c=silk*value*folds*(1.+.21*t.r+.125*t.b);
 		}
 	}
 	if(kind==3 || kind==2) c+=vec3(.94,.27,.085)*flash;

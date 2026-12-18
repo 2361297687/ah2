@@ -1,10 +1,10 @@
 # 灰烬渡口
 
-[在线试玩](https://2361297687.github.io/ah2/?v=4) · [技术基线与镜头校准](docs/architecture.md) · [Web 压缩包](releases/Web.zip)
+[在线试玩](https://2361297687.github.io/ah2/?v=5) · [技术基线与镜头校准](docs/architecture.md) · [Web 压缩包](releases/Web.zip)
 
 ![灰烬渡口移动场景](docs/ashfall.png)
 
-原创暗黑奇幻城镇与近战 Demo，使用 Godot 4.7.2 和 Blender 4.3.2。沿用第三版模型与材质。房屋、屋顶和城墙保持不透明，角色会被前景自然遮挡。
+原创暗黑奇幻城镇与近战 Demo，使用 Godot 4.7.2 和 Blender 4.3.2。沿用第三版房屋和角色的画质参数。房屋、屋顶和城墙保持不透明，角色会被前景自然遮挡。
 
 ## 去村外试剑
 
@@ -24,6 +24,16 @@
 
 本轮只开放基础近战。法力仍为占位值，未接入技能、装备、掉落、对话与建筑室内。
 
+## 广场与城防
+
+第五版细化了广场的守卫雕像、树木、橡木桶和城墙。旗面固定在横杆上，旗身和下摆随风摆动。纹章直接绘制在布面上。下图使用引擎近景机位检查细节。
+
+| 广场雕像 | 树皮、枝叶和盘根 |
+| --- | --- |
+| ![持剑守卫和短旗](docs/shrine.png) | ![道路旁的树](docs/oak.png) |
+| **木桶和路旗** | **南门与城墙** |
+| ![橡木桶](docs/barrels.png) | ![南门外侧](docs/wall.png) |
+
 ## 建筑和卫士模型
 
 广场两侧的旅店和礼拜堂分别使用挑窗和圆形花窗，沿路还可以看到红瓦行会馆。卫士换上分层板甲、面甲、鸢形盾和绣纹披风。广场图保留游戏原始构图，以下特写在引擎内另设近景机位拍摄。游戏中的镜头仍为固定正交视角。
@@ -42,6 +52,7 @@
 godot --headless --import
 godot --headless --script tests/smoke.gd --quit-after 10
 godot --headless --script tests/combat.gd --quit-after 10
+godot --headless --script tests/banners.gd --quit-after 10
 sha256sum -c docs/quality-v3.sha256
 godot
 ```
