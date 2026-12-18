@@ -6,16 +6,15 @@ var phase := 0.0
 var weight := 0.0
 var effort := 0.0
 var time := 0.0
-var rig := preload("res://art/sentinel.glb").instantiate()
+var rig := preload("res://art/fighter.glb").instantiate()
 
 func _ready():
 	add_child(rig)
 	for s in ["L","R"]:
 		rig.get_node("Shin"+s).reparent(rig.get_node("Thigh"+s))
 		rig.get_node("Boot"+s).reparent(rig.get_node("Thigh"+s+"/Shin"+s))
-		rig.get_node("Glove"+s).reparent(rig.get_node("Shoulder"+s))
+		rig.get_node("Fist"+s).reparent(rig.get_node("Shoulder"+s))
 		rig.get_node("Shoulder"+s).reparent(rig.get_node("Chest"))
-	rig.get_node("Mantle").reparent(rig.get_node("Chest"))
 
 func animate(distance: float,dt: float):
 	time+=dt
@@ -31,7 +30,6 @@ func animate(distance: float,dt: float):
 	var chest=rig.get_node("Chest")
 	chest.rotation=Vector3(.043+.184*effort+.017*sin(time*3),-.205*swing,-.057*swing)
 	chest.position.y=1.+.009*sin(time*3)
-	chest.get_node("Mantle").rotation.x= .08+.26*weight+.16*effort+.066*sin(time*11)*weight
 	for i in 2:
 		var s="L" if i==0 else "R"
 		var side=1.-2.*i
@@ -52,6 +50,43 @@ func animate(distance: float,dt: float):
 		leg.rotation.x=pitch
 		shin.rotation.x=bend
 		boot.rotation.x=-pitch-bend+sin(k*TAU)*.39*weight
-		arm.rotation.x=.154+.106*side*(1.-weight)+side*swing*.47
-		arm.rotation.z=-side*.076
-		arm.get_node("Glove"+s).rotation.x=-.244-.54*effort
+		arm.rotation.y=0.
+		arm.rotation.x=.08+.09*side*(1.-weight)+side*swing*.54
+		arm.rotation.z=-side*.112
+		arm.get_node("Fist"+s).rotation.x=-.47-.69*effort
+
+func punch(t:float,lead:int):
+	var windup=smoothstep(0.,.12,t)
+	var extension=smoothstep(.12,.22,t)
+	var recover=1.-smoothstep(.25,.48,t)
+	var guard=windup*recover
+	var reach=extension*recover
+	var chest=rig.get_node("Chest")
+	chest.rotation.x+=.235*reach
+	chest.rotation.y+=lead*(-.32*guard+.72*reach)
+	chest.position.y-=.041*guard
+	for side in [1,-1]:
+		var s="L" if side==1 else "R"
+		var arm=chest.get_node("Shoulder"+s)
+		var striking=side==lead
+		var elbow=arm.get_node("Fist"+s)
+		arm.rotation.x=lerpf(arm.rotation.x,.36 if striking else -.39,guard)
+		arm.rotation.z=lerpf(arm.rotation.z,-side*.23,guard)
+		elbow.rotation.x=lerpf(elbow.rotation.x,-1.78,guard)
+		if striking:
+			arm.rotation.x=lerpf(arm.rotation.x,-1.37,reach)
+			elbow.rotation.x=lerpf(elbow.rotation.x,-.22,reach)
+			arm.rotation.z+=side*.23*reach
+			arm.rotation.y=side*.035*reach
+		else:
+			arm.rotation.x+=reach*.5
+
+func flinch(amount:float):
+	var chest=rig.get_node("Chest")
+	chest.rotation.x-=.36*amount
+	chest.rotation.z+=.075*amount
+	chest.position.y-=.04*amount
+	for s in ["L","R"]:
+		var arm=chest.get_node("Shoulder"+s)
+		arm.rotation.x-=.31*amount
+		arm.get_node("Fist"+s).rotation.x-=.51*amount

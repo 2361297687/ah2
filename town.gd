@@ -50,10 +50,10 @@ func _ready():
 	for obj in town.find_children("*","MeshInstance3D"):
 		obj.material_override=stone
 	add_child(actor)
-	var mail=material(2)
+	var body_material=material(2)
 	for part in actor.find_children("*","MeshInstance3D",true,false):
-		part.material_override=mail
-	combat.setup(self,mail)
+		part.material_override=body_material
+	combat.setup(self,body_material)
 	var layer=CanvasLayer.new()
 	add_child(layer)
 	hud.game=self
@@ -106,12 +106,14 @@ func target(px:Vector2) -> Vector2:
 	return Vector2(v.x,v.z)
 
 func start_click(px:Vector2):
+	if combat.hp<=0 or combat.reaction.locked(): return
 	if combat.click(px): return
 	go_to(target(px))
 	pressed=true
 	pointer=px
 
 func go_to(destination:Vector2):
+	if combat.hp<=0 or combat.reaction.locked(): return
 	combat.cancel()
 	pressed=false
 	holding=0.

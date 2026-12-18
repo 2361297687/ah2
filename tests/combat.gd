@@ -12,6 +12,8 @@ func run():
 	var h=g.hud
 	h.mobile=true
 	var c=g.combat
+	c.punch_accuracy=1.
+	c.bite_accuracy=1.
 	var dog=c.pack[0]
 	assert(c.pack.size()==4)
 	for enemy in c.pack:
@@ -31,6 +33,7 @@ func run():
 	assert(g.pos.y>27 and dog.hp==24 and c.swing<0.)
 	advance(g,1.47)
 	assert(c.hp<c.LIFE and dog.hp==24)
+	advance(g,.24)
 	var closest=c.nearest(10.)
 	h.handle(2,h.attack_pad(),true,false)
 	assert(c.focus==closest)
@@ -48,6 +51,7 @@ func run():
 		g.pos=Vector2(0,28)
 		dog.pos=Vector2(0,29.45)
 		dog.hp=36
+		dog.transition(dog.State.PURSUE)
 		dog.fallen=0.
 		dog.cooldown=4.
 		g.actor.rotation.y=0.

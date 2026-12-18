@@ -9,6 +9,7 @@ var finger := -1
 var strike_id := -1
 var point_id := -1
 var origin := Vector2.ZERO
+var mouse_active := false
 var cursor := Vector2.ZERO
 var marker := Vector2.ZERO
 var mark_age := 1.
@@ -72,7 +73,7 @@ func handle(id,p,down,drag):
 			point_id=-1
 			game.release_click()
 		return
-	if game.combat.hp<=0: return
+	if game.combat.hp<=0 or game.combat.reaction.locked(): return
 	if not drag:
 		if (mobile and p.distance_to(attack_pad())<83) or id==101 or id==102:
 			if strike_id==-1:
@@ -110,17 +111,20 @@ func handle(id,p,down,drag):
 func _input(e):
 	if e is InputEventScreenTouch:
 		mobile=true
+		mouse_active=false
+		game.combat.hover=null
 		handle(e.index,e.position,e.pressed and not e.canceled,false)
 	elif e is InputEventScreenDrag: handle(e.index,e.position,true,true)
 	elif e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
 		handle(100 if e.button_index==MOUSE_BUTTON_LEFT else 101,e.position,e.pressed,false)
 	elif e is InputEventMouseMotion:
 		cursor=e.position
+		mouse_active=true
 		if game.combat.held and game.combat.stand and not game.combat.focus:
 			game.combat.aim=game.pos.direction_to(game.target(cursor))
 		if e.button_mask & MOUSE_BUTTON_MASK_LEFT: handle(100,e.position,true,true)
 	elif e is InputEventKey and not e.echo:
-		if e.keycode==KEY_R and e.pressed: game.running=not game.running
+		if e.keycode==KEY_R and e.pressed and not game.combat.reaction.locked() and game.combat.hp>0: game.running=not game.running
 		elif e.keycode==KEY_SPACE: handle(102,attack_pad(),e.pressed,false)
 
 func circle(p,r,c):
@@ -203,12 +207,19 @@ func _draw():
 		ring(a,61,LINE,1)
 		if game.combat.swing>=0.:
 			draw_arc(a,70,-PI/2,-PI/2+TAU*game.combat.swing/game.combat.PERIOD,56,GLOW,4,true)
-		draw_set_transform(a+Vector2(0,-16),.64)
-		draw_colored_polygon([Vector2(0,-35),Vector2(7,-20),Vector2(5,12),Vector2(-5,12),Vector2(-7,-20)],GLOW)
-		draw_colored_polygon([Vector2(0,-35),Vector2(7,-20),Vector2(5,12),Vector2(0,12)],Color("b29a76"))
-		metal(Vector2(-15,11),Vector2(15,11),4)
-		metal(Vector2(0,13),Vector2(0,27),4)
-		lozenge(Vector2(0,30),5,GOLD)
+		# Closed fist, with a separate thumb and folded knuckles.
+		draw_set_transform(a+Vector2(0,-14),-.19)
+		draw_colored_polygon([Vector2(-20,-14),Vector2(23,-14),Vector2(21,6),Vector2(13,15),Vector2(13,22),Vector2(-12,22),Vector2(-14,13),Vector2(-21,4)],GOLD)
+		for i in 4:
+			var knuckle=Vector2(-17+i*11,[-16,-20,-18,-13][i])
+			bar(knuckle-Vector2(5,0),10,14,BLACK)
+			circle(knuckle,5,GLOW)
+			bar(knuckle-Vector2(5,0),10,11,GLOW)
+		draw_line(Vector2(-19,5),Vector2(0,-6),BLACK,15,true)
+		draw_line(Vector2(-19,5),Vector2(0,-6),GLOW,11,true)
+		circle(Vector2(0,-6),5.5,GLOW)
+		circle(Vector2(-19,5),5.5,GLOW)
+		bar(Vector2(-13,19),27,3,GLOW)
 		draw_set_transform(Vector2.ZERO)
 		label("攻击",a+Vector2(0,32),22,GLOW)
 
@@ -218,12 +229,12 @@ func guide_visible():
 func combat_ui():
 	var fight=game.combat
 	gems[0].material.set_shader_parameter("fill",float(fight.hp)/fight.LIFE)
-	if not mobile: fight.hover=fight.pick(cursor)
+	if mouse_active: fight.hover=fight.pick(cursor)
 	var top=guide()
-	var enemy=fight.focus if fight.focus else fight.hover
+	var enemy=fight.displayed_target()
 	if fight.hp<=0:
 		label("倒下了   ·   正在返回村庄",top,25,GLOW)
-	elif enemy and enemy.hp>0:
+	elif enemy:
 		bar(top-Vector2(169,28),338,58,Color("110d0ce8"))
 		label("灰 烬 猎 犬     %d / %d" % [enemy.hp,enemy.LIFE],top-Vector2(0,9),20,GLOW)
 		bar(top+Vector2(-154,11),308,10,LINE)
@@ -235,15 +246,13 @@ func combat_ui():
 			metal(top+Vector2(-105,i*22),top+Vector2(105,i*22),1)
 			lozenge(top+Vector2(105*i,0),7,GOLD)
 		label("前往南门   %d m" % ceili(game.pos.distance_to(Vector2(0,24))),top,21,GLOW)
-	for h in fight.pack:
-		if h.hp<=0 or (not h.engaged and h!=enemy and h.hp==h.LIFE): continue
-		var loc=game.cam.unproject_position(h.position+Vector3.UP*1.95)
-		bar(loc-Vector2(33,5),66,10,BLACK)
-		bar(loc-Vector2(31,3),62.*h.hp/h.LIFE,6,Color("db3a20"))
 	for row in fight.bursts:
 		var t=row[2]
 		var p=game.cam.unproject_position(Vector3(row[0].x,1.08,row[0].y))
 		var col=Color("ff694b") if row[3] else GLOW
+		if row[1]==0:
+			label("未命中",p-Vector2(0,32+87*t),21,Color(GLOW,1.-smoothstep(.36,.59,t)))
+			continue
 		if t<.2:
 			for k in 9:
 				var d=Vector2.RIGHT.rotated(k*2.4)

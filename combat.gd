@@ -1,14 +1,13 @@
 extends RefCounted
-## Commands pick a target once. Only the hit frame can apply sword damage.
+## Commands pick a target once. Only the hit frame can apply punch damage.
 const Hound=preload("res://hound.gd")
-const WINDUP=.12
 const IMPACT=.22
-const FOLLOW=.30
 const PERIOD=.48
-const REACH=1.84
+const REACH=1.54
+const APPROACH=1.36
 const LIFE=86
 var g
-var mail: ShaderMaterial
+var fighter_material: ShaderMaterial
 var pack: Array[Hound]=[]
 var focus: Hound
 var victim: Hound
@@ -21,38 +20,35 @@ var aim := Vector2.ZERO
 var swing := -1.
 var repath := 0.
 var hp := LIFE
-var pain := 0.
+var reaction=preload("res://reaction.gd").new()
+var rng=RandomNumberGenerator.new()
+var punch_accuracy := .88
+var bite_accuracy := .75
+var lead := -1
+var last_target:Hound
+var display_time := 0.
 var down := 0.
 var bursts: Array=[]
-var ribbon := ImmediateMesh.new()
-var samples: Array=[]
 
-func setup(world,armor):
+func setup(world,body_material):
 	g=world
-	mail=armor
+	fighter_material=body_material
 	for spawn in [Vector2(-2,31),Vector2(4,35),Vector2(-5,40),Vector2(2,42)]:
 		var h=Hound.new()
 		g.add_child(h)
 		h.setup(spawn,g.material(3))
 		pack.append(h)
-	var effect=MeshInstance3D.new()
-	effect.mesh=ribbon
-	var ink=StandardMaterial3D.new()
-	ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	ink.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	ink.vertex_color_use_as_albedo=true
-	ink.cull_mode=BaseMaterial3D.CULL_DISABLED
-	effect.material_override=ink
-	g.add_child(effect)
 	render()
 
 func pick(pixel:Vector2) -> Hound:
-	var best=45. if g.hud.mobile else 33.
+	var best=38. if g.hud.mobile else 24.
 	var result:Hound
 	for h in pack:
 		if h.hp<=0: continue
-		var p=g.cam.unproject_position(h.position+Vector3.UP*.69)
-		var d=(pixel-p).length()
+		var axis=Vector3(sin(h.rotation.y),0,cos(h.rotation.y))
+		var front=g.cam.unproject_position(h.position+Vector3.UP*.96+axis*1.06)
+		var back=g.cam.unproject_position(h.position+Vector3.UP*.67-axis*.64)
+		var d=pixel.distance_to(Geometry2D.get_closest_point_to_segment(pixel,back,front))
 		if d<best:
 			result=h
 			best=d
@@ -76,7 +72,7 @@ func cancel():
 	auto_select=false
 
 func command(enemy:Hound, stationary:bool, direction:Vector2,auto_pick=false):
-	if hp<=0: return
+	if hp<=0 or reaction.locked(): return
 	g.release_click()
 	g.route.clear()
 	focus=enemy
@@ -100,9 +96,33 @@ func attack_button():
 func forward() -> Vector2:
 	return Vector2(sin(g.actor.rotation.y),cos(g.actor.rotation.y))
 
+func displayed_target() -> Hound:
+	if victim and swing>=0.: return victim
+	if focus and (queued or held): return focus
+	if hover and hover.hp>0: return hover
+	if display_time>0.: return last_target
+	return null
+
+func miss(at:Vector2,player:bool):
+	bursts.append([at,0,0.,player])
+
+func roll(chance:float) -> bool:
+	return chance>=1. or (chance>0. and rng.randf()<chance)
+
+func begin_cast(seconds:float,callback:Callable) -> bool:
+	if hp<=0 or swing>=0. or not reaction.cast(seconds,callback): return false
+	g.hud.reset()
+	return true
+
 func wound(amount:int):
+	if amount<=0 or hp<=0: return
 	hp=maxi(0,hp-amount)
-	pain=.21
+	reaction.interrupt()
+	swing=-1.
+	victim=null
+	queued=false
+	g.route.clear()
+	g.release_click()
 	bursts.append([g.pos,amount,0.,true])
 	if hp==0:
 		cancel()
@@ -123,6 +143,11 @@ func strike():
 	if not h or h.hp<=0: return
 	var diff:Vector2=h.pos-g.pos
 	if diff.length()>REACH or diff.normalized().dot(forward())<.52 or not g.nav.clear(g.pos,h.pos): return
+	last_target=h
+	display_time=1.1
+	if not roll(punch_accuracy):
+		miss(h.pos,false)
+		return
 	h.hurt(12)
 	bursts.append([h.pos,12,0.,false])
 
@@ -130,7 +155,8 @@ func tick(dt:float,manual:Vector2) -> bool:
 	for i in range(bursts.size()-1,-1,-1):
 		bursts[i][2]+=dt
 		if bursts[i][2]>.59: bursts.remove_at(i)
-	pain=maxf(0.,pain-dt)
+	display_time=maxf(0.,display_time-dt)
+	reaction.tick(dt)
 	for h in pack: h.tick(dt,self)
 	if hp==0:
 		down-=dt
@@ -140,7 +166,8 @@ func tick(dt:float,manual:Vector2) -> bool:
 			g.actor.rotation.y=0.
 			cancel()
 		return true
-	if g.pos.y<23. and hp<LIFE and pain<=0.: hp=LIFE
+	if reaction.locked(): return true
+	if g.pos.y<23. and hp<LIFE: hp=LIFE
 	# Carry the unused fraction of a simulation step into a chained attack.
 	var start_time=dt
 	if swing>=0.:
@@ -167,7 +194,7 @@ func tick(dt:float,manual:Vector2) -> bool:
 	var heading=aim
 	if focus:
 		heading=g.pos.direction_to(focus.pos)
-		if not stand and (g.pos.distance_to(focus.pos)>1.67 or not g.nav.clear(g.pos,focus.pos)):
+		if not stand and (g.pos.distance_to(focus.pos)>APPROACH or not g.nav.clear(g.pos,focus.pos)):
 			repath-=dt
 			if repath<=0. or g.route.is_empty():
 				g.route=g.nav.path(g.pos,focus.pos)
@@ -182,7 +209,7 @@ func tick(dt:float,manual:Vector2) -> bool:
 	queued=false
 	victim=focus
 	swing=start_time
-	samples.clear()
+	lead=-lead
 	return true
 
 func pose():
@@ -190,38 +217,16 @@ func pose():
 		g.actor.rig.rotation.z=1.46*smoothstep(0.,.46,1.6-down)
 		return
 	g.actor.rig.rotation.z=0.
-	if swing<0.: return
-	var load_up=smoothstep(0.,WINDUP,swing)
-	var slash=smoothstep(WINDUP,FOLLOW,swing)
-	var weight=load_up*(1.-smoothstep(FOLLOW,PERIOD,swing))
-	var chest=g.actor.rig.get_node("Chest")
-	var sword=chest.get_node("ShoulderL")
-	var glove=sword.get_node("GloveL")
-	chest.rotation.y+=lerpf(-.64,.79,slash)*weight
-	chest.rotation.x+=lerpf(-.13,.35,slash)*weight
-	sword.rotation.x=lerpf(sword.rotation.x,-1.04+.41*slash,weight)
-	sword.rotation.z+=(-.45+.85*slash)*weight
-	# Glove pitch counter-rotates the upper arm so the blade points forward at impact.
-	glove.rotation.x=lerpf(glove.rotation.x,-.22+1.69*slash,weight)
-	chest.get_node("ShoulderR").rotation.x-=.4*weight
-	if swing>=WINDUP and swing<=FOLLOW:
-		samples.append([glove.to_global(Vector3(-.049,-.319,.23)),glove.to_global(Vector3(-.049,-.319,1.217)),swing])
+	if reaction.remaining>0.:
+		g.actor.flinch(reaction.recoil())
+	elif swing>=0.:
+		g.actor.punch(swing,lead)
 
 func render():
-	mail.set_shader_parameter("flash",pain*1.86)
+	fighter_material.set_shader_parameter("flash",reaction.recoil()*.31)
+	var selected=displayed_target()
 	var shadows=PackedVector4Array()
 	for h in pack:
 		h.pose()
-		shadows.append(Vector4(h.pos.x,h.pos.y,1. if h.hp>0 else .4,1. if h.hp>0 and (h==focus or h==hover) else 0.))
+		shadows.append(Vector4(h.pos.x,h.pos.y,1. if h.hp>0 else .4,1. if h.hp>0 and h==selected else 0.))
 	g.surfaces[0].set_shader_parameter("beasts",shadows)
-	ribbon.clear_surfaces()
-	while not samples.is_empty() and (swing<0. or swing-samples[0][2]>.095): samples.pop_front()
-	if samples.size()<2: return
-	ribbon.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	for row in samples:
-		var opacity=1.-(swing-row[2])/.095
-		ribbon.surface_set_color(Color(1.,.49,.14,.03*opacity))
-		ribbon.surface_add_vertex(row[0])
-		ribbon.surface_set_color(Color(1.,.88,.57,.85*opacity))
-		ribbon.surface_add_vertex(row[1])
-	ribbon.surface_end()
