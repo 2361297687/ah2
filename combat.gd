@@ -41,7 +41,8 @@ func setup(world,body_material):
 	render()
 
 func pick(pixel:Vector2) -> Hound:
-	var best=38. if g.hud.mobile else 24.
+	# Preserve the minimum hit area and follow the projected width at close range.
+	var best=maxf(38. if g.hud.mobile else 24.,.46*g.hud.size.y/g.cam.size)
 	var result:Hound
 	for h in pack:
 		if h.hp<=0: continue

@@ -8,6 +8,7 @@ uniform sampler2D shadows : repeat_disable, filter_linear;
 uniform vec4 sources[22];
 uniform vec2 hero;
 uniform float facing;
+uniform float detail;
 uniform int kind;
 uniform vec4 beasts[4];
 uniform float flash;
@@ -171,5 +172,12 @@ void fragment(){
 	c*=1.0-.68*smoothstep(.27,1.06,dist);
 	c+=vec3(.012,.016,.022)+vec3(.035,.044,.052)*smoothstep(.37,.78,veil)*smoothstep(.11,.54,dist);
 	c=mix(c,vec3(.046,.051,.059),smoothstep(23.7,29.,max(abs(p.x),max(-p.y,p.y-22.))));
+	// Reduce contrast in the enlarged paving behind the character.
+	if((kind==0 || kind==1) && detail>0.){
+		vec2 rel=p-hero;
+		float contact=exp(-dot(rel*vec2(3.4,5.4),rel*vec2(3.4,5.4)));
+		float floor_fade=1.-smoothstep(.10,.52,point.y);
+		c=mix(c,vec3(.129,.169,.224)*(1.-.7*contact),detail*.93*floor_fade);
+	}
 	ALBEDO=OUTPUT_IS_SRGB ? c : pow(c,vec3(2.2));
 }

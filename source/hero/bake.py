@@ -17,7 +17,7 @@ for script in ["setup", "body", "head", "hair"]:
 
 # Keep the same voxel unions and weights as the preview. Reduce the surface
 # before applying the pose solver so no two frames have different topology.
-for ob, count in ((torso, 7200), (shorts, 3600)):
+for ob, count in ((torso, 10500), (shorts, 4400)):
     mod = ob.modifiers.new("Mobile", "DECIMATE")
     mod.ratio = count / (len(ob.data.polygons) * 2)
     mod.use_collapse_triangulate = True
@@ -77,7 +77,7 @@ def collect():
                 if ob.type == "CURVE":
                     width = 2 * ob.data.bevel_resolution + 4
                 assert n % width == 0, (ob.name, n, width)
-                rows, cols = {"legs": (8, 24), "belt": (13, 32), "cord": (13, 6)}[kind]
+                rows, cols = {"legs": (8, 32), "belt": (13, 40), "cord": (13, 6)}[kind]
                 if ob.type == "CURVE":
                     rows = 24 if n // width > 42 else 10
                 sel, f = grid(n // width, width, rows, cols, True)
@@ -87,12 +87,12 @@ def collect():
         tag = 1
         if material == hair.name:
             tag = 2
-            dims = {41 * 113: (41, 113, 25, 113), 45 * 43: (45, 43, 21, 19), 28 * 25: (28, 25, 13, 11)}
+            dims = {41 * 113: (41, 113, 25, 113), 45 * 43: (45, 43, 29, 29), 28 * 25: (28, 25, 17, 17)}
             sel, f = grid(*dims[n])
         elif material == eye.name:
             tag = 3 if layer < 18 else 4
             cols = 21 if n == 73 * 21 else 15
-            sel, f = grid(n // cols, cols, 27 if cols == 21 else 19, 7 if cols == 21 else 9)
+            sel, f = grid(n // cols, cols, 43 if cols == 21 else 27, 11)
             if layer in (12, 13):
                 blink = []
                 for j in sel:
@@ -103,7 +103,7 @@ def collect():
                 head.append((np.array(blink), c[sel], f, 5))
             layer += 1
         elif ob == faceobj:
-            sel, f = grid(n // 256, 256, 62, 128, True)
+            sel, f = grid(n // 256, 256, 74, 160, True)
         else:
             sel, f = grid(n // 50, 50, 15, 22, True)
         head.append((p[sel], c[sel], f, tag))
@@ -146,6 +146,44 @@ def world(p):
     return (p @ axes.T / 463).astype("<f4")
 
 
+def occlusion(v, triangles, n, tags):
+    """Bake soft contact shadows into the rest mesh. The eye layers receive
+    shadow from the bangs but never cast shadows onto one another."""
+    from mathutils.bvhtree import BVHTree
+
+    solids = triangles[tags[triangles[:, 0]] < 3]
+    tree = BVHTree.FromPolygons(v.tolist(), solids.tolist(), all_triangles=True)
+    # The open locks can wind either way. Sample their outward hemisphere.
+    flip = (tags == 2) & (np.sum(v * n, axis=1) < 0)
+    outward = np.where(flip[:, None], -n, n)
+    origins = [V(p) for p in v + 0.002 * outward]
+    blocked = np.zeros(len(v))
+    total = np.zeros(len(v))
+    rays = 96
+    radius = 0.29
+    for i in range(rays):
+        y = 2 * (i + 0.5) / rays - 1
+        r = sqrt(1 - y * y)
+        direction = V((r * cos(i * 2.399963), y, r * sin(i * 2.399963)))
+        weights = np.maximum(0, outward @ direction) * (1 + 0.78 * y)
+        total += weights
+        for j in np.flatnonzero(weights):
+            d = tree.ray_cast(origins[j], direction, radius)[3]
+            if d is not None:
+                blocked[j] += weights[j] * (1 - d / radius)
+    # Filter only across connected faces, preserving painted boundaries.
+    shadow = blocked / np.maximum(total, 1e-6)
+    neighbors = np.roll(triangles, 1, axis=1).ravel()
+    ids = triangles.ravel()
+    for _ in range(2):
+        shadow = 0.5 * (
+            shadow
+            + np.bincount(ids, shadow[neighbors], minlength=len(v))
+            / np.maximum(1, np.bincount(ids, minlength=len(v)))
+        )
+    return shadow
+
+
 def mesh(parts, animated):
     v, c, f, g = merge(parts)
     if animated:
@@ -164,7 +202,14 @@ def mesh(parts, animated):
     v = world(v)
     # Store sRGB pigment for the unshaded shader; preserve dark eye detail.
     pigment = np.where(c < 0.0031308, 12.92 * c, 1.055 * c ** (1 / 2.4) - 0.055)
-    data = np.column_stack([v, normals(v, f), pigment, tags]).astype("<f4")
+    n = normals(v, f)
+    shade = occlusion(v, f, n, tags)
+    if animated:
+        # Long triangles on the legs and waist can span both hidden and
+        # exposed skin. Taper these contacts analytically in the shader.
+        limb = (g == "body") & (v[:, 1] < 0.9) & (np.abs(v[:, 0]) < 0.235)
+        shade[limb] *= 1 - 0.85 * motion.smooth((v[limb, 1] - 0.09) / 0.12)
+    data = np.column_stack([v, n, pigment, tags, shade]).astype("<f4")
     print("Body" if animated else "Head", len(v), "vertices", len(f), "triangles", flush=True)
     return struct.pack("<II", len(v), f.size) + data.tobytes() + f.tobytes(), f
 
@@ -198,5 +243,5 @@ texels = np.pad(texels, ((0, (-len(texels)) % 2048), (0, 0)))
 assert len(texels) <= 2048**2
 raw = bodydata + headdata + struct.pack("<I", len(keys)) + np.array(keys, "<f4").tobytes() + texels.tobytes()
 out = folder.parents[1] / "art" / "fighter.bin"
-out.write_bytes(b"AH10" + struct.pack("<I", len(raw)) + zlib.compress(raw, 9))
+out.write_bytes(b"AH11" + struct.pack("<I", len(raw)) + zlib.compress(raw, 9))
 print(out, len(keys), out.stat().st_size)

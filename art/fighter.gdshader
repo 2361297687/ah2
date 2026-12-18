@@ -7,9 +7,11 @@ uniform vec4 frames;
 uniform vec4 blend;
 uniform bool blink;
 uniform float flash;
+uniform float detail;
 uniform vec2 hero;
 varying vec3 normal_world;
 varying float surface;
+varying float rest_height;
 
 vec4 fetch_pose(int n) {
 	return texelFetch(motion,ivec2(n % 2048,n / 2048),0);
@@ -25,6 +27,7 @@ void sample_pose(int idx, out vec3 pos, out vec3 norm) {
 }
 void vertex(){
 	surface=UV.x;
+	rest_height=VERTEX.y;
 	if(surface<.5 && blend.w>0.){
 		vec4 weights=vec4(1.-blend.x,blend.x,1.-blend.y,blend.y)*vec4(vec2(1.-blend.z),vec2(blend.z));
 		vec3 p=vec3(0.),n=vec3(0.);
@@ -41,11 +44,12 @@ void vertex(){
 	}
 	if((blink && surface==3.) || (!blink && surface==5.)) VERTEX=vec3(0.);
 	normal_world=normalize(MODEL_NORMAL_MATRIX*NORMAL);
-	// Preserve the sheet's 7-degree elevation in the 30-degree world camera.
+	// Use a 7-degree portrait elevation, easing to the sheet's 5.84 degrees.
 	// This rotates the 3D mesh about its feet; depth testing stays enabled.
 	vec3 point=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	vec2 rel=vec2(point.y,point.z-hero.y);
-	float s=sin(radians(23.)),c=cos(radians(23.));
+	float pitch=radians(23.+1.16*detail);
+	float s=sin(pitch),c=cos(pitch);
 	vec2 rotated=mat2(vec2(c,-s),vec2(s,c))*rel;
 	// Keep the real depth against the hound and architecture. Only the
 	// projected silhouette changes. Clamp the toes just above the floor.
@@ -74,6 +78,22 @@ void fragment(){
 	float shine=(hair?.035:(skin?.029:.009))*k+edge*(hair?.056:.024)*(.2+rim);
 	vec3 pigment=pow(COLOR.rgb,vec3(2.2));
 	vec3 color=surface>2.5?pigment*(.90+.12*key):pigment*light+vec3(.9,.84,1.)*shine;
+	// Close shots use the soft light of the Blender portrait. Occlusion
+	// is baked once per vertex and follows the skinned mesh in motion.
+	if(detail>0.){
+		float shade=COLOR.a;
+		float soft=.43+key*.485+fill*.32+rim*.23;
+		if(skin && surface<.5){
+			// Contact shadow below the head and above the calves.
+			soft*=1.-.175*smoothstep(.85,1.03,rest_height);
+			soft*=1.-.21*smoothstep(.20,.315,rest_height)*(1.-smoothstep(.32,.39,rest_height));
+		}
+		if(hair) soft=.30+key*.59+fill*.412+rim*.255;
+		vec3 studio=surface>2.5?pigment*(.95+.13*key):pigment*soft+vec3(1.,.92,1.)*shine*.75;
+		if(skin) studio*=vec3(1.063,.974,1.01);
+		studio*=1.-shade*(hair?.42:(skin?.65:.54));
+		color=mix(color,studio,detail);
+	}
 	vec3 srgb=pow(max(color,vec3(.0)),vec3(1./2.2))+vec3(.94,.27,.085)*flash;
 	ALBEDO=OUTPUT_IS_SRGB?srgb:pow(srgb,vec3(2.2));
 }

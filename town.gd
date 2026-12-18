@@ -2,6 +2,11 @@ extends Node3D
 const Traveler = preload("res://stride.gd")
 const Map = preload("res://pathing.gd")
 const Hud = preload("res://interface.gd")
+const WORLD_HEIGHT := 16.7
+const PORTRAIT_HEIGHT := 1.732
+const ZOOM_STEPS := 12.
+var zoom_step := 0.
+var zoom_target := 0.
 var cam := Camera3D.new()
 var actor := Traveler.new()
 var nav := Map.new()
@@ -35,7 +40,7 @@ func _ready():
 	add_child(cam)
 	cam.projection=Camera3D.PROJECTION_ORTHOGONAL
 	cam.rotation.x=-PI/6
-	cam.size=16.7
+	cam.size=WORLD_HEIGHT
 	cam.current=true
 	cam.far=110
 	setup_lights()
@@ -89,10 +94,33 @@ func setup_lights():
 				add_child(speck)
 				sparks.append([speck,p,i])
 
+func zoom_by(ticks:float):
+	zoom_target=clampf(zoom_target+ticks,0.,ZOOM_STEPS)
+
+func update_zoom(dt:float):
+	# Interpolate in logarithmic space so each notch has the same magnification.
+	zoom_step=lerpf(zoom_step,zoom_target,1.-exp(-20.*dt))
+	if absf(zoom_step-zoom_target)<.001: zoom_step=zoom_target
+	var viewport := get_viewport().get_visible_rect().size
+	var near_size := clampf(1.06*viewport.y/viewport.x,PORTRAIT_HEIGHT,WORLD_HEIGHT)
+	var view_height := WORLD_HEIGHT*pow(near_size/WORLD_HEIGHT,zoom_step/ZOOM_STEPS)
+	if absf(cam.size-view_height)<.00001: return
+	cam.size=view_height
+	set_view()
+	var detail := smoothstep(.38,.91,1.60/cam.size)
+	actor.detail=detail
+	actor.paint.set_shader_parameter("detail",detail)
+	surfaces[0].set_shader_parameter("detail",detail)
+	surfaces[1].set_shader_parameter("detail",detail)
+	hud.set_close_up(cam.size<2.58)
+
 func set_view():
 	actor.position=Vector3(pos.x,0,pos.y)
-	# Foot anchor at 49% of screen height. Both transforms update together.
-	cam.position=actor.position+cam.basis.z*38.-cam.basis.y*.167
+	# Keep the original foot anchor at long range. Raise the framing toward
+	# the middle of the figure as the orthographic view narrows.
+	var framing := inverse_lerp(WORLD_HEIGHT,PORTRAIT_HEIGHT,cam.size)
+	var lift := lerpf(-.167,.795,framing)
+	cam.position=actor.position+cam.basis.z*38.+cam.basis.y*lift
 	surfaces[0].set_shader_parameter("hero",pos)
 	combat.fighter_material.set_shader_parameter("hero",pos)
 	surfaces[0].set_shader_parameter("facing",actor.rotation.y)
@@ -138,7 +166,9 @@ func step(dt:float):
 		if holding>=.17:
 			route.clear()
 			var delta=target(pointer)-pos
-			if delta.length()>.18: dir=delta.normalized()
+			# Preserve the pointer dead zone in screen pixels, even with
+			# only a narrow strip of ground visible below the feet.
+			if delta.length()>.18*cam.size/WORLD_HEIGHT: dir=delta.normalized()
 	var before=pos
 	var fast=running and (analog.is_zero_approx() or analog.length()>.56)
 	var dist=(5.5 if fast else 2.5)*dt
@@ -170,6 +200,7 @@ func step(dt:float):
 	set_view()
 
 func _process(dt):
+	update_zoom(dt)
 	var duration=minf(dt,.15)
 	var n=maxi(1,ceili(duration*60.))
 	for i in n: step(duration/n)

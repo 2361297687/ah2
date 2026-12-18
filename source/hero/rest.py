@@ -12,8 +12,8 @@ def add_hero(filename):
     for name in ("TravelerBody", "TravelerHead"):
         count, size = struct.unpack_from("<II", data, pos)
         pos += 8
-        v = np.frombuffer(data, "<f4", count * 10, pos).reshape(-1, 10)
-        pos += count * 40
+        v = np.frombuffer(data, "<f4", count * 11, pos).reshape(-1, 11)
+        pos += count * 44
         faces = np.frombuffer(data, "<i4", size, pos).reshape(-1, 3)
         pos += size * 4
         # Remove the closed-eyelid layer in the standing view.

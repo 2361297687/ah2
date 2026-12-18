@@ -25,6 +25,7 @@ var phase := 0.
 var time := 0.
 var weight := 0.
 var effort := 0.
+var detail := 0.
 var guard := 0.
 var guard_frame := PUNCH
 var walk_pair := Vector3.ZERO
@@ -34,17 +35,17 @@ var hit_side := false
 func _mesh(data: StreamPeerBuffer) -> ArrayMesh:
 	var count := data.get_u32()
 	var indices := data.get_u32()
-	var values: PackedFloat32Array = data.get_data(count*40)[1].to_float32_array()
+	var values: PackedFloat32Array = data.get_data(count*44)[1].to_float32_array()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var tags := PackedVector2Array()
-	for i in range(0, values.size(), 10):
+	for i in range(0, values.size(), 11):
 		points.append(Vector3(values[i],values[i+1],values[i+2]))
 		normals.append(Vector3(values[i+3],values[i+4],values[i+5]).normalized())
-		colors.append(Color(values[i+6],values[i+7],values[i+8]))
+		colors.append(Color(values[i+6],values[i+7],values[i+8],values[i+10]))
 		tags.append(Vector2(values[i+9],0))
 	arrays[Mesh.ARRAY_VERTEX]=points
 	arrays[Mesh.ARRAY_NORMAL]=normals
@@ -61,7 +62,7 @@ func _ready():
 	var size := file.get_32()
 	var stream := StreamPeerBuffer.new()
 	stream.data_array=file.get_buffer(file.get_length()-8).decompress(size,FileAccess.COMPRESSION_DEFLATE)
-	assert(header=="AH10" and stream.get_size()==size)
+	assert(header=="AH11" and stream.get_size()==size)
 	body.mesh=_mesh(stream)
 	head.mesh=_mesh(stream)
 	var frames := stream.get_u32()
@@ -98,6 +99,13 @@ func _pose(first:Vector3,second:Vector3,mix_weight:float,amount:float,closed:=fa
 	paint.set_shader_parameter("blink",closed)
 	var pose := _sample(first).interpolate_with(_sample(second),mix_weight)
 	head.transform=heads[0].interpolate_with(pose,amount)
+	# Reproduce the relaxed pose of the Blender sheet in a close-up.
+	# Fade the offset out of the two mesh nodes as soon as an action begins.
+	var rest := (1.-amount)*detail
+	body.rotation.y=-.102*rest
+	if rest>0.:
+		head.rotate_y(-.023*rest)
+		head.rotate_x(-.0147*rest)
 
 func animate(distance:float,dt:float):
 	time+=dt

@@ -5,6 +5,7 @@ const LINE=Color("785a38")
 const GOLD=Color("d1b17a")
 const GLOW=Color("fee6b2")
 var game
+var close_up := false
 var finger := -1
 var strike_id := -1
 var point_id := -1
@@ -32,15 +33,27 @@ func _ready():
 	resized.connect(layout)
 	layout()
 
+func set_close_up(enabled:bool):
+	if close_up==enabled: return
+	close_up=enabled
+	layout()
+
+func orb(side:int) -> Vector2:
+	if close_up:
+		var margin := 104.+inset.x
+		return Vector2(margin if side<0 else size.x-margin,size.y-inset.y-(336. if mobile else 93.))
+	return base()+Vector2(313*side,0)
+
 func layout():
 	if OS.has_feature("mobile") and not OS.has_feature("web"):
 		var safe=DisplayServer.get_display_safe_area()
 		inset=Vector2(safe.position.max(DisplayServer.screen_get_size()-safe.end))*size/Vector2(DisplayServer.screen_get_size())
-	for i in 2: gems[i].position=base()+Vector2(313*(2*i-1),0)-Vector2.ONE*47
+	for i in 2: gems[i].position=orb(2*i-1)-Vector2.ONE*47
 
 func base() -> Vector2:
 	return Vector2(size.x*.5,size.y-56-inset.y)
 func button() -> Vector2:
+	if close_up: return orb(1)+Vector2(-150,0)
 	return base()+Vector2(154,18)
 func stick() -> Vector2:
 	return Vector2(139+inset.x,size.y-139-inset.y)
@@ -60,7 +73,7 @@ func attack_pad() -> Vector2:
 func run_pad() -> Vector2:
 	return attack_pad()-Vector2(83,116)
 func guide() -> Vector2:
-	return Vector2(size.x*.5,46+inset.y)
+	return Vector2(197.+inset.x if close_up else size.x*.5,46+inset.y)
 func handle(id,p,down,drag):
 	if not down:
 		if id==strike_id:
@@ -83,7 +96,7 @@ func handle(id,p,down,drag):
 				else: game.combat.attack_button()
 				mark_age=1.
 			return
-		if (abs(p.x-button().x)<89 and abs(p.y-button().y)<43) or (mobile and p.distance_to(run_pad())<55):
+		if (not (close_up and mobile) and abs(p.x-button().x)<89 and abs(p.y-button().y)<43) or (mobile and p.distance_to(run_pad())<55):
 			game.running=not game.running
 			return
 		if abs(p.x-guide().x)<118 and abs(p.y-guide().y)<34 and guide_visible():
@@ -94,7 +107,9 @@ func handle(id,p,down,drag):
 				finger=id
 				origin=stick() if p.distance_to(stick())<95 else p
 				game.route.clear()
-		elif finger<0 and point_id==-1 and strike_id==-1 and not (abs(p.x-base().x)<381 and p.y>base().y-43):
+		elif close_up and minf(p.distance_to(orb(-1)),p.distance_to(orb(1)))<68:
+			return
+		elif finger<0 and point_id==-1 and strike_id==-1 and (close_up or not (abs(p.x-base().x)<381 and p.y>base().y-43)):
 			game.start_click(p)
 			if game.combat.held:
 				strike_id=id
@@ -110,11 +125,20 @@ func handle(id,p,down,drag):
 
 func _input(e):
 	if e is InputEventScreenTouch:
-		mobile=true
+		if not mobile:
+			mobile=true
+			layout()
 		mouse_active=false
 		game.combat.hover=null
 		handle(e.index,e.position,e.pressed and not e.canceled,false)
 	elif e is InputEventScreenDrag: handle(e.index,e.position,true,true)
+	elif e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		if e.pressed and not (e.ctrl_pressed or e.meta_pressed):
+			# Browser wheel deltas vary by driver. Keep fractional trackpad input
+			# but cap a single mouse event at one notch.
+			var ticks := minf(absf(e.factor),1.) if e.factor!=0. else 1.
+			game.zoom_by(ticks if e.button_index==MOUSE_BUTTON_WHEEL_UP else -ticks)
+			get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
 		handle(100 if e.button_index==MOUSE_BUTTON_LEFT else 101,e.position,e.pressed,false)
 	elif e is InputEventMouseMotion:
@@ -153,14 +177,16 @@ func _draw():
 		ring(Vector2.ZERO,9+mark_age*47,Color(GLOW,clampf(1.-mark_age*2.5,0,1)),2)
 		draw_set_transform(Vector2.ZERO)
 	# Recessed iron panel with engraved rails and cabochons
-	bar(b+Vector2(-315,-25),630,100,Color("121110f9"))
-	for y in [-23,-17,1,51]:
-		metal(b+Vector2(-289,y),b+Vector2(289,y),3)
+	if not close_up:
+		bar(b+Vector2(-315,-25),630,100,Color("121110f9"))
+		for y in [-23,-17,1,51]:
+			metal(b+Vector2(-289,y),b+Vector2(289,y),3)
 	for i in [-1,1]:
-		var p=b+Vector2(313*i,0)
-		for k in 8:
-			var x=29+k*29
-			lozenge(b+Vector2(i*x,-8),3,LINE)
+		var p=orb(i)
+		if not close_up:
+			for k in 8:
+				var x=29+k*29
+				lozenge(b+Vector2(i*x,-8),3,LINE)
 		var side=Vector2(i,0)
 		for j in 5:
 			var h=p+side*(52.+j*6)
@@ -180,12 +206,20 @@ func _draw():
 		lozenge(p-Vector2(0,57),11,LINE)
 		lozenge(p-Vector2(0,57),7,GOLD)
 		label("生命  %d / 86"%game.combat.hp if i<0 else "法力  34 / 34",p-Vector2(0,86),17,Color("e5dac4"))
-	lozenge(b+Vector2(0,-8),13,LINE)
-	lozenge(b+Vector2(0,-8),8,GLOW)
-	label("灰 烬 渡 口" if game.pos.y<24. else "枯 骨 荒 原",b+Vector2(-96,23),24,GOLD)
-	metal(b+Vector2(30,9),b+Vector2(30,39),1.6)
-	label("奔 跑" if game.running else "行 走",button()+Vector2(-8,5),20,GLOW)
-	for i in [-1,1]: lozenge(button()+Vector2(57*i-8,5),5,LINE)
+	if close_up:
+		if not mobile:
+			bar(button()-Vector2(78,27),156,54,Color("121110df"))
+			for side in [-1,1]:
+				metal(button()+Vector2(-78,26*side),button()+Vector2(78,26*side),2)
+	else:
+		lozenge(b+Vector2(0,-8),13,LINE)
+		lozenge(b+Vector2(0,-8),8,GLOW)
+		label("灰 烬 渡 口" if game.pos.y<24. else "枯 骨 荒 原",b+Vector2(-96,23),24,GOLD)
+		metal(b+Vector2(30,9),b+Vector2(30,39),1.6)
+	if not (close_up and mobile):
+		var toggle := button() if close_up else button()+Vector2(-8,5)
+		label("奔 跑" if game.running else "行 走",toggle,20,GLOW)
+		for i in [-1,1]: lozenge(toggle+Vector2(57*i,0),5,LINE)
 	if mobile or finger>=0:
 		var j=origin if finger>=0 else stick()
 		circle(j,82,Color("09090868"))
