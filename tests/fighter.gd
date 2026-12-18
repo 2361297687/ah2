@@ -1,5 +1,11 @@
 extends SceneTree
-## Measure the actual imported model in the starting pose, including hair and toes.
+## Validate the data Godot actually samples, including the vertex texture.
+var a
+var rest: PackedVector3Array
+var pixels: PackedByteArray
+var feet := [[],[]]
+var hands := [[],[]]
+
 func _initialize(): call_deferred("run")
 
 func bounds(node):
@@ -8,48 +14,69 @@ func bounds(node):
 	for v in vertices: box=box.expand(node.global_transform*v)
 	return box
 
+func coord(vertex:int,frame:int,axis:int) -> float:
+	var offset:int = 4*(vertex*a.KEYS+frame)+axis
+	var low:int = offset+4*rest.size()*a.KEYS
+	return (pixels[offset]*256+pixels[low])*4./65535.-2.
+
+func check_gait(start:int,count:int):
+	var lift := 0.
+	for side in 2:
+		var planted := 0
+		for frame in count:
+			var y := INF
+			for v in feet[side]:
+				y=minf(y,coord(v,start+frame,1))
+			assert(y>=-.005)
+			if y<.002: planted+=1
+			lift=maxf(lift,y)
+		assert(planted>=count*.35 and planted<=count*.67)
+	return lift
+
 func run():
 	var g=load("res://town.tscn").instantiate()
 	root.add_child(g)
 	g.set_process(false)
-	var a=g.actor
-	a.animate(0.,.016)
-	var box=AABB(Vector3.UP,Vector3.ZERO)
-	for part in a.rig.find_children("*","MeshInstance3D",true,false):
-		box=box.merge(bounds(part))
-	# The reference is 461 by 926 pixels. The root is the only scaled node.
+	a=g.actor
+	var box=bounds(a.body).merge(bounds(a.head))
 	assert(a.rig.scale.is_equal_approx(Vector3.ONE*a.MODEL_SCALE))
-	for part in a.rig.find_children("*","MeshInstance3D",true,false):
-		assert(part.scale.is_equal_approx(Vector3.ONE))
 	assert(absf(box.size.x/box.size.y-461./926.)<.009)
-	assert(absf(box.size.x-.796625)<.002)
+	assert(absf(box.size.y-1.586)<.003)
 	assert(absf(box.position.y-a.FLOOR)<.001)
-	var head=bounds(a.head)
-	assert(absf(head.size.y/box.size.y-431./926.)<.03)
+	assert(absf(bounds(a.head).size.y/box.size.y-431./926.)<.03)
 	print("PASS: uniform scale, reference silhouette, standing size ",box.size)
-	for side in [-1,1]:
+	rest=a.body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	pixels=a.atlas.get_image().get_data()
+	for v in rest.size():
+		var p=rest[v]
+		var side=int(p.x>0.)
+		if p.y<.1: feet[side].append(v)
+		if absf(p.x)>.23 and p.y>.46 and p.y<.67: hands[side].append(v)
+		for axis in 3:
+			assert(absf(p[axis]-coord(v,0,axis))<.0001)
+	var walk=check_gait(a.WALK,24)
+	var run_lift=check_gait(a.RUN,16)
+	assert(run_lift>walk*1.5)
+	print("PASS: planted feet and swing heights ",walk," / ",run_lift)
+	for i in 2:
 		a.animate(0.,.016)
-		a.punch(g.combat.IMPACT,side)
-		var hand=bounds(a.arms[0 if side==1 else 1][2])
-		assert(hand.end.z>bounds(a.head).end.z+.04)
-		assert(hand.end.z>bounds(a.arms[1 if side==1 else 0][2]).end.z+.2)
-	print("PASS: alternating strikes extend in front of the fringe")
-	for speed in [2.5,5.5]:
-		for frame in 30: a.animate(speed/60.,1./60.)
-		var planted=[0,0]
-		var lifted=[0,0]
-		for frame in 120:
-			a.animate(speed/120.,1./120.)
-			for i in 2:
-				var y=bounds(a.legs[i][2]).position.y
-				var phase=fposmod(a.phase+i*.5,1.)
-				assert(y>=a.FLOOR-.001)
-				if phase<(.406 if speed==2.5 else .204):
-					assert(absf(y-a.FLOOR)<.001)
-					planted[i]+=1
-				if y>.095: lifted[i]+=1
-		assert(planted.min()>10 and lifted.min()>5)
-		print("PASS: both feet lift and plant at ",speed," m/s")
+		a.punch(g.combat.IMPACT,1 if i==1 else -1)
+		var frames=a.paint.get_shader_parameter("frames")
+		var key=int(frames.z)
+		assert(key==a.PUNCH+(13 if i==1 else 29))
+		var reach=[0.,0.]
+		for hand in 2:
+			for v in hands[hand]:
+				reach[hand]=maxf(reach[hand],coord(v,key,2))
+		assert(reach[i]*a.MODEL_SCALE>bounds(a.head).end.z+.02)
+		assert(reach[i]>reach[1-i]+.3)
+	print("PASS: alternating strikes at impact")
+	for side in [false,true]:
+		a.hit_side=side
+		a.flinch(.032)
+		assert(a.head.position.z<-.25 and a.paint.get_shader_parameter("blink"))
+		a.flinch(.159)
+		assert(absf(a.head.position.z)<.01 and not a.paint.get_shader_parameter("blink"))
 	for frame in 48:
 		a.animate(0.,1./60.)
 		a.fall(frame/60.)
@@ -57,5 +84,5 @@ func run():
 	assert(bounds(a.head).position.y<.03)
 	a.animate(0.,1./60.)
 	assert(a.rig.rotation.is_zero_approx())
-	print("PASS: fall, ground clearance and recovery")
+	print("PASS: flinch, fall, ground clearance and recovery")
 	quit()

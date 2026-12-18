@@ -117,6 +117,7 @@ func begin_cast(seconds:float,callback:Callable) -> bool:
 func wound(amount:int):
 	if amount<=0 or hp<=0: return
 	hp=maxi(0,hp-amount)
+	g.actor.hit_side=not g.actor.hit_side
 	reaction.interrupt()
 	swing=-1.
 	victim=null
@@ -217,7 +218,7 @@ func pose():
 		g.actor.fall(1.6-down)
 		return
 	if reaction.remaining>0.:
-		g.actor.flinch(reaction.recoil())
+		g.actor.flinch(reaction.DURATION-reaction.remaining)
 	elif swing>=0.:
 		g.actor.punch(swing,lead)
 

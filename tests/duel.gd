@@ -76,7 +76,7 @@ func run():
 	dog.bite=.35
 	advance(1)
 	assert(c.hp==79 and c.swing<0. and c.reaction.locked())
-	assert(g.actor.rig.get_node("Chest").rotation.x<-.1)
+	assert(g.actor.head.position.z<-.12)
 	g.analog=Vector2.RIGHT
 	advance(6)
 	c.wound(7)

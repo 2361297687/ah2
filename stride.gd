@@ -1,185 +1,151 @@
 extends Node3D
-## Sheet-space poses use a two-unit character. Only the root changes size.
+## A single uniformly scaled 3D figure. The clip rows come from source/hero/bake.py.
 enum Mode { IDLE, WALK, RUN }
-const MODEL_SCALE=.7824
-const THIGH=.265
-const CALF=.24
-const ANKLE=.082
-const HIP=.587
-const FLOOR=.012
-var rig := preload("res://art/fighter.glb").instantiate()
-var chest:Node3D
-var head:Node3D
-var shorts:Node3D
-var legs=[]
-var arms=[]
-var mode=Mode.IDLE
-var phase:=0.
-var time:=0.
-var weight:=0.
-var effort:=0.
-var guard:=0.
-var twist:=0.
-var prev_heading:=0.
+const Combat := preload("res://combat.gd")
+const Reaction := preload("res://reaction.gd")
+const MODEL_SCALE := .798
+const FLOOR := .012
+const WALK := 1
+const RUN := WALK + 24
+const PUNCH := RUN + 16
+const HURT := PUNCH + 48
+const KEYS := HURT + 27
+const ATLAS_WIDTH := 2048
+var rig := Node3D.new()
+var body := MeshInstance3D.new()
+var head := MeshInstance3D.new()
+var paint := ShaderMaterial.new()
+var heads: Array[Transform3D] = []
+var atlas: ImageTexture
+var mode := Mode.IDLE
+var phase := 0.
+var time := 0.
+var weight := 0.
+var effort := 0.
+var guard := 0.
+var guard_frame := PUNCH
+var walk_pair := Vector3.ZERO
+var run_pair := Vector3.ZERO
+var hit_side := false
+
+func _mesh(data: StreamPeerBuffer) -> ArrayMesh:
+	var count := data.get_u32()
+	var indices := data.get_u32()
+	var values: PackedFloat32Array = data.get_data(count*40)[1].to_float32_array()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var tags := PackedVector2Array()
+	for i in range(0, values.size(), 10):
+		points.append(Vector3(values[i],values[i+1],values[i+2]))
+		normals.append(Vector3(values[i+3],values[i+4],values[i+5]).normalized())
+		colors.append(Color(values[i+6],values[i+7],values[i+8]))
+		tags.append(Vector2(values[i+9],0))
+	arrays[Mesh.ARRAY_VERTEX]=points
+	arrays[Mesh.ARRAY_NORMAL]=normals
+	arrays[Mesh.ARRAY_COLOR]=colors
+	arrays[Mesh.ARRAY_TEX_UV]=tags
+	arrays[Mesh.ARRAY_INDEX]=data.get_data(indices*4)[1].to_int32_array()
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return mesh
 
 func _ready():
+	var file := FileAccess.open("res://art/fighter.bin",FileAccess.READ)
+	var header := file.get_buffer(4).get_string_from_ascii()
+	var size := file.get_32()
+	var stream := StreamPeerBuffer.new()
+	stream.data_array=file.get_buffer(file.get_length()-8).decompress(size,FileAccess.COMPRESSION_DEFLATE)
+	assert(header=="AH09" and stream.get_size()==size)
+	body.mesh=_mesh(stream)
+	head.mesh=_mesh(stream)
+	var frames := stream.get_u32()
+	assert(frames==KEYS)
+	for i in frames:
+		var v: PackedVector3Array = stream.get_data(48)[1].to_vector3_array()
+		heads.append(Transform3D(Basis(v[1],v[2],v[3]),v[0]))
+	var pixels: PackedByteArray = stream.get_data(stream.get_available_bytes())[1]
+	var height := pixels.size() / (ATLAS_WIDTH*4)
+	atlas=ImageTexture.create_from_image(Image.create_from_data(ATLAS_WIDTH,height,false,Image.FORMAT_RGBA8,pixels))
+	paint.shader=preload("res://art/fighter.gdshader")
+	paint.set_shader_parameter("motion",atlas)
+	paint.set_shader_parameter("key_count",frames)
+	paint.set_shader_parameter("low_offset",frames*body.mesh.surface_get_array_len(0))
 	add_child(rig)
-	chest=rig.get_node("Chest")
-	head=rig.get_node("Head")
-	head.reparent(chest)
-	shorts=rig.get_node("Shorts")
-	for s in ["L","R"]:
-		var leg=rig.get_node("Thigh"+s)
-		var shin=rig.get_node("Shin"+s)
-		var foot=rig.get_node("Foot"+s)
-		foot.reparent(shin)
-		shin.reparent(leg)
-		legs.append([leg,shin,foot])
-		var arm=rig.get_node("Shoulder"+s)
-		var elbow=rig.get_node("Elbow"+s)
-		var fist=rig.get_node("Fist"+s)
-		fist.reparent(elbow)
-		elbow.reparent(arm)
-		arm.reparent(chest)
-		arms.append([arm,elbow,fist])
 	rig.scale=Vector3.ONE*MODEL_SCALE
+	for part in [body,head]:
+		rig.add_child(part)
+		part.material_override=paint
+		part.extra_cull_margin=1.
+		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	animate(0.,0.)
 
-# Solve from the ankle back up to the hip. Positive Z is the facing direction.
-func plant(i:int,forward:float,lift:float,roll:float,spread:float):
-	var side=2.*i-1.
-	var leg:Node3D=legs[i][0]
-	var shin:Node3D=legs[i][1]
-	var foot:Node3D=legs[i][2]
-	var down=HIP-ANKLE+(rig.position.y-FLOOR)/MODEL_SCALE-lift
-	var side_angle=atan2(spread,down)
-	var vertical=Vector2(spread,down).length()
-	var r=clampf(Vector2(forward,vertical).length(),.11,THIGH+CALF-.0001)
-	var bend=acos(clampf((r*r-THIGH*THIGH-CALF*CALF)/(2.*THIGH*CALF),-1.,1.))
-	var pitch=-atan2(forward,vertical)-atan2(CALF*sin(bend),THIGH+CALF*cos(bend))
-	leg.basis=Basis(Vector3.BACK,side*side_angle)*Basis(Vector3.RIGHT,pitch)
-	shin.rotation.x=bend
-	foot.basis=(leg.basis*shin.basis).transposed()*Basis(Vector3.UP,side*.17)*Basis(Vector3.RIGHT,roll)
+func _pair(start:int, cursor:float, length:int) -> Vector3:
+	var k := floori(cursor)
+	return Vector3(start+k,start+(k+1)%length,cursor-k)
 
-func posture(height:float,lean:float,yaw:float,sway:float):
-	rig.position.y=FLOOR+height*MODEL_SCALE
-	chest.rotation=Vector3(lean,yaw,sway)
-	shorts.rotation=Vector3(0.,yaw*.34,sway*.42)
-	head.rotation=Vector3(-.385-lean*.8,-yaw*.81+twist,-sway*.8)
+func _sample(pair:Vector3) -> Transform3D:
+	return heads[int(pair.x)].interpolate_with(heads[int(pair.y)],pair.z)
 
-func arm_pose(i:int,pitch:float,spread:float,bend:float,yaw:float,wrist:float):
-	var side=2.*i-1.
-	var arm:Node3D=arms[i][0]
-	var elbow:Node3D=arms[i][1]
-	var fist:Node3D=arms[i][2]
-	arm.rotation=Vector3(pitch,yaw,side*spread)
-	elbow.rotation.x=bend
-	fist.rotation=Vector3(-.06,0.,side*wrist)
+func _pose(first:Vector3,second:Vector3,mix_weight:float,amount:float,closed:=false):
+	paint.set_shader_parameter("frames",Vector4(first.x,first.y,second.x,second.y))
+	paint.set_shader_parameter("blend",Vector4(first.z,second.z,mix_weight,amount))
+	paint.set_shader_parameter("blink",closed)
+	var pose := _sample(first).interpolate_with(_sample(second),mix_weight)
+	head.transform=heads[0].interpolate_with(pose,amount)
 
 func animate(distance:float,dt:float):
 	time+=dt
-	var speed=distance/maxf(.00001,dt)
+	var speed := distance/maxf(.00001,dt)
 	mode=Mode.IDLE if speed<.05 else (Mode.WALK if speed<3.3 else Mode.RUN)
 	weight=move_toward(weight,float(mode!=Mode.IDLE),dt*10.)
 	effort=move_toward(effort,float(mode==Mode.RUN),dt*8.)
-	guard=move_toward(guard,0.,dt*(4. if mode!=Mode.IDLE else 1.55))
-	# Track the turn with a small follow-through from the head.
-	twist=clampf(twist-angle_difference(prev_heading,rotation.y)*.22,-.17,.17)*exp(-dt*13.)
-	prev_heading=rotation.y
-	var cycle=lerpf(1.1,1.98,effort)
-	phase=fposmod(phase+distance/cycle,1.)
-	var contact=lerpf(.406,.204,effort)
-	var swing=cos(TAU*(phase+.25-.5*contact))*weight
-	var step_time=fposmod(phase,.5)
-	var stance=step_time/contact
-	var rise=sin(PI*stance) if stance<1. else sin(PI*(step_time-contact)/(.5-contact))
-	var bounce=lerpf(.067,.038,effort) if stance<1. else lerpf(.006,.093,effort)
-	var breath=sin(time*2.94)
-	var height=lerpf(-.016,lerpf(-.094,-.082,effort)+rise*rise*bounce,weight)-guard*.041
+	guard=move_toward(guard,0.,dt*4.)
+	# Advance by distance even on partial navigation steps. Keep the same
+	# supporting foot when crossing the joystick's walk/run threshold.
+	phase=fposmod(phase+distance/lerpf(1.16,2.12,effort),1.)
+	walk_pair=_pair(WALK,24.*phase,24)
+	run_pair=_pair(RUN,16.*phase,16)
 	rig.rotation=Vector3.ZERO
-	rig.position.x=.014*weight*sin(TAU*phase)
-	rig.position.z=0.
-	chest.position=Vector3(0.,.673+.007*breath*(1.-weight),0.)
-	posture(height,.012+weight*(.076+.147*effort)+.013*breath,
-			-.216*swing-.14*guard,.05*weight*sin(TAU*phase))
-	for i in 2:
-		var side=2.*i-1.
-		var t=fposmod(phase+i*.5,1.)
-		# Keep the support foot fixed as the body advances. The return arc
-		# lifts the heel first, then unfolds the knee for the next contact.
-		var u=clampf((t-contact)/(1.-contact),0.,1.)
-		var span=cycle*contact/MODEL_SCALE
-		var step=span*(.5-t/contact if t<contact else smoothstep(.02,.93,u)-.5)
-		var rise_arc=sin(PI*u)
-		var lift=rise_arc*lerpf(.128,.242,effort)*(1.+.14*cos(PI*u))
-		var roll=rise_arc*(.31+.53*effort)*cos(PI*u)
-		plant(i,lerpf(-side*(.029+.091*guard),step,weight),lift*weight,roll*weight,
-			lerpf(.064+.014*guard,.007,weight))
-		var drive=-side*swing
-		var pitch=.035+drive*lerpf(.52,.82,effort)
-		arm_pose(i,lerpf(pitch,-.18,guard),.48-.27*weight+.016*breath,
-			lerpf(-.13-.37*weight-.73*effort,-1.71,guard),-side*guard*.22,.12*guard)
+	rig.position=Vector3.UP*FLOOR
+	if guard>0.:
+		var gait := run_pair if effort>.5 else walk_pair
+		_pose(gait,Vector3(guard_frame,guard_frame,0),guard,lerpf(weight,1.,guard))
+	else:
+		_pose(walk_pair,run_pair,effort,weight)
+	head.position.y+=.006*sin(time*2.94)*(1.-weight)*(1.-guard)
 
 func punch(t:float,lead:int):
-	# Chamber, transfer weight, extend at 220 ms, then fold back into guard.
-	var ready=smoothstep(0.,.081,t)
-	var chamber=smoothstep(0.,.109,t)*(1.-smoothstep(.104,.208,t))
-	var hit=smoothstep(.09,.22,t)*(1.-smoothstep(.24,.429,t))
-	var settle=1.-smoothstep(.36,.48,t)
-	var pose=ready*settle
-	if pose<=0.: return
-	guard=maxf(guard,pose)
-	var dip=.067*chamber+.03*hit
-	var yaw=lead*(.57*hit-.35*chamber)
-	var base_y=(rig.position.y-FLOOR)/MODEL_SCALE
-	rig.position.x=lerpf(rig.position.x,lead*(.04*chamber-.026*hit),pose)
-	rig.position.z=.081*hit
-	posture(lerpf(base_y,-.046-dip,pose),lerpf(chest.rotation.x,-.097*chamber-.068*hit,pose),
-		lerpf(chest.rotation.y,yaw,pose),lead*.053*hit)
-	head.rotation.x+=.066*hit
-	for i in 2:
-		var side=2.*i-1.
-		var striking=side==-lead
-		var arm:Node3D=arms[i][0]
-		var elbow:Node3D=arms[i][1]
-		var fist:Node3D=arms[i][2]
-		var step=-side*.111
-		plant(i,lerpf(-side*(.029+.091*guard),step-.081*hit,pose),
-			.031*hit if i==1 else 0.,.13*hit if i==1 else 0.,.078)
-		var pitch=-.24+.21*hit
-		var bend=-1.83
-		var spread=.37
-		var turn=-side*.25
-		if striking:
-			pitch=lerpf(.28+.26*chamber,-1.46,hit)
-			bend=lerpf(-1.74,-.157,hit)
-			spread=lerpf(.42,.025,hit)
-			turn=side*(.39*hit-.09)
-		arm_pose(i,lerpf(arm.rotation.x,pitch,pose),lerpf(absf(arm.rotation.z),spread,pose),
-			lerpf(elbow.rotation.x,bend,pose),lerpf(arm.rotation.y,turn,pose),
-			lerpf(absf(fist.rotation.z),.15+(.92*hit if striking else 0.),pose))
+	# Split the two preview strikes at guard. Match extension to combat.IMPACT.
+	var lead_hand := lead==1
+	var start := 0. if lead_hand else 21.
+	var contact := 13. if lead_hand else 29.
+	var end := 21. if lead_hand else 48.
+	var cursor := lerpf(start,contact,clampf(t/Combat.IMPACT,0.,1.))
+	if t>Combat.IMPACT:
+		cursor=lerpf(contact,end,clampf((t-Combat.IMPACT)/(Combat.PERIOD-Combat.IMPACT),0.,1.))
+	guard_frame=PUNCH+21 if lead_hand else PUNCH
+	var attack := _pair(PUNCH,cursor,48)
+	guard=maxf(guard,smoothstep(0.,.065,t))
+	_pose(run_pair if effort>.5 else walk_pair,attack,guard,lerpf(weight,1.,guard))
 
-func flinch(amount:float):
+func flinch(elapsed:float):
 	guard=0.
-	posture(-.016-.075*amount,-.4*amount,.133*amount,.075*amount)
-	head.rotation.x-=.16*amount
-	for i in 2:
-		var side=2.*i-1.
-		plant(i,-side*.034,0.,0.,.067)
-		arm_pose(i,-.38*amount,.42+.34*amount,-.13-.63*amount,0.,.22*amount)
+	var u := clampf(elapsed/Reaction.DURATION,0.,1.)
+	var peak := minf(1.,u/.20)
+	var release := maxf(0.,(u-.20)/.80)
+	var first := HURT+10 if hit_side else HURT
+	var cursor := 2.6+1.4*peak+release*(12. if hit_side else 5.)
+	var hit := _pair(first,cursor,17 if hit_side else 10)
+	_pose(hit,hit,0.,1.-smoothstep(.70,1.,u),u>.085 and u<.53)
 
 func fall(t:float):
 	guard=0.
-	var collapse=smoothstep(0.,.235,t)
-	var roll=smoothstep(.12,.56,t)
-	var settle=sin(PI*smoothstep(.48,.69,t))
-	posture(-.016-.106*collapse+.55*roll+.045*settle,-.12*collapse,.044*roll,.041*collapse)
-	rig.rotation.z=1.49*roll
-	for i in 2:
-		plant(i,-.04+.075*i,.018*i*roll,0.,.053)
-		legs[i][0].rotation=legs[i][0].rotation.lerp(Vector3(-.88+.37*i,0.,-.14),roll)
-		legs[i][1].rotation.x=lerpf(legs[i][1].rotation.x,1.28,roll)
-		legs[i][2].rotation.x=lerpf(legs[i][2].rotation.x,-.22,roll)
-		arm_pose(i,-.38*collapse,.37+.41*roll,-.61*collapse,0.,0.)
-	# Lift the lower shoulder and foot as the body rolls onto its side.
-	rig.position.y+=MODEL_SCALE*.064*sin(PI*roll)
+	var hit := _pair(HURT+10,4.*smoothstep(0.,.11,t),17)
+	_pose(hit,hit,0.,1.,true)
+	var roll := smoothstep(.11,.56,t)
+	rig.rotation.z=roll*PI*.5
+	# Rotate onto the side, then let the head settle on the terrain.
+	rig.position.y=FLOOR+MODEL_SCALE*(.671*sin(roll*PI*.5)+.045*sin(PI*smoothstep(.48,.69,t)))

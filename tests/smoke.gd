@@ -14,7 +14,7 @@ func run():
 	assert(anchor.distance_to(Vector2(.5,.49))<.001)
 	var top=g.cam.unproject_position(Vector3.UP*1.92)/size
 	assert(abs(anchor.y-top.y-.1)<.002)
-	# A sentinel behind a house must not trigger a material swap or a cutout.
+	# A player behind a house must not trigger a material swap or a cutout.
 	var buildings=[]
 	var models={}
 	for ob in g.find_children("Hall*","MeshInstance3D",true,false):

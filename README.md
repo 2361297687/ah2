@@ -1,14 +1,16 @@
 # 灰烬渡口
 
-[在线试玩](https://2361297687.github.io/ah2/?v=8) · [技术基线与镜头校准](docs/architecture.md)
+[在线试玩](https://2361297687.github.io/ah2/?v=9) · [技术基线与镜头校准](docs/architecture.md)
 
-第八版通过上方链接在线试玩。仓库中保留的截图和 Web 压缩包记录早期版本。
+[角色动作预览](docs/character-motion.mp4) · [网页版压缩包](releases/Web.zip)
 
 原创暗黑奇幻城镇与近战 Demo，使用 Godot 4.7.2 和 Blender 4.3.2。沿用原有房屋和地面的画质参数。房屋、屋顶和城墙保持不透明，角色会被前景自然遮挡。
 
-## 第八版角色
+## 第九版角色
 
-以紫发短裤角色的正反面图为建模依据，按参考图的头身比统一缩放。正面待机宽度约 0.797 米，身高约 1.586 米。角色使用新步态、出拳、受击和倒地动作，镜头及战斗规则延续第七版。
+紫发角色使用动作预览中的 Blender 模型和动作曲线。游戏里站立高约 1.586 米，走路和奔跑共用步态，跑步时抬膝更高、步幅更大。连续攻击会交替打出上步直拳和后手重拳。受击会后仰、闭眼并打断当前动作。
+
+![第九版广场实机画面](docs/ashfall.png)
 
 ## 去村外试拳
 
@@ -46,19 +48,17 @@
 | **木桶和路旗** | **南门与城墙** |
 | ![橡木桶](docs/barrels.png) | ![南门外侧](docs/wall.png) |
 
-## 建筑和历史模型
+## 建筑
 
-广场两侧的旅店和礼拜堂分别使用挑窗和圆形花窗，沿路还可以看到红瓦行会馆。第三版卫士的剑盾、板甲和披风保留在工程中，当前不装备。广场图保留游戏原始构图，以下特写在引擎内另设近景机位拍摄。游戏中的镜头仍为固定正交视角。
+广场两侧的旅店和礼拜堂分别使用挑窗和圆形花窗，沿路还可以看到红瓦行会馆。建筑和角色特写使用近景机位，游戏保持固定正交视角。
 
 | 旅店 | 礼拜堂 |
 | --- | --- |
 | ![旅店](docs/inn.png) | ![礼拜堂](docs/chapel.png) |
-| **剑盾和板甲** | **绣纹披风** |
-| ![卫士正面](docs/sentinel.png) | ![卫士背面](docs/mantle.png) |
 
 ## 运行
 
-在 Godot 导入 project.godot 后按 F5。源码已附 GLB、贴图和中文字体子集。命令行可在根目录执行以下检查，确认输出三组帧率测试结果与 PASS。
+在 Godot 导入 project.godot 后按 F5。源码已附角色动作数据、场景和猎犬 GLB、贴图和中文字体子集。命令行可在根目录执行以下检查，确认输出三组帧率测试结果与 PASS。
 
 ```sh
 godot --headless --import
@@ -84,6 +84,7 @@ godot --headless --export-debug Android
 
 ## 可编辑资源
 
-- source/Ashfall.blend 保存可编辑网格与顶点颜色。最终相机、材质、关节及灯光由 Godot 在运行时设置。
+- `source/hero/` 保存角色的 Blender 建模和动作源码。使用 Python 3.13、bpy 5.1.0 和 NumPy 2.3.3 运行 `python source/hero/bake.py` 可重建 `art/fighter.bin`。Godot 运行时直接读取该文件。
+- `source/Ashfall.blend` 包含城镇、猎犬和当前角色的可编辑静态网格。修改角色后先运行上一步，再重建此场景。
 - 在项目根目录执行 `blender -b -t 4 -P source/model.py` 重建网格、碰撞、火源与 blend 文件。会覆盖相应资源，手工修改请先另存。之后用安装了 NumPy、SciPy 和 Pillow 的 Python 运行 `python source/surface.py` 更新贴图。
 - 增加中文界面文字后用 fontTools 和 Debian fonts-noto-cjk 执行 `sh source/font.sh`。字体采用 Noto Serif CJK SC Bold 子集。授权见 docs/Noto-LICENSE.txt、docs/Godot-LICENSE.txt 和 https://godotengine.org/license/ 。

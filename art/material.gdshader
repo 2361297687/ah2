@@ -52,10 +52,6 @@ void vertex(){
 		vec3 light=vec3(.34,.36,.43)*sky+vec3(.24,.22,.207)+vec3(.62,.61,.59)*direct;
 		float h=smoothstep(-.2,1.3,point.y);
 		light *= .63+.37*h;
-		if (kind==2){
-			// Soft fill keeps the eyes and purple fringe readable in the overhead view.
-			light=vec3(.58,.56,.61)+.46*light;
-		}
 		if (kind==3) light *= 1.26;
 		for (int i=0;i<22;i++) {
 			vec3 diff=sources[i].xyz-point;
@@ -64,12 +60,8 @@ void vertex(){
 			float glow=(1.-d/33.)/(1.+d*.38);
 			hot += vec3(1.,.43,.105)*glow*sources[i].w*(.94+.08*sin(TIME*9.+float(i)))*(.26+max(0.,dot(norm,normalize(diff))));
 		}
-		if(kind==2){
-			COLOR.rgb=c*(light+hot*.64)+vec3(.072,.065,.106)*rim*sky;
-		} else {
-			COLOR.rgb=c*(light+hot*2.5)+vec3(.08,.088,.1)*rim*sky;
-			if(c.r>.96 && c.g>.25) COLOR.rgb=c*1.45;
-		}
+		COLOR.rgb=c*(light+hot*2.5)+vec3(.08,.088,.1)*rim*sky;
+		if(c.r>.96 && c.g>.25) COLOR.rgb=c*1.45;
 	}
 }
 
@@ -172,7 +164,7 @@ void fragment(){
 			c=silk*value*folds*(1.+.21*t.r+.125*t.b);
 		}
 	}
-	if(kind==3 || kind==2) c+=vec3(.94,.27,.085)*flash;
+	if(kind==3) c+=vec3(.94,.27,.085)*flash;
 	float fog=smoothstep(.36,1.2,dist);
 	float veil=texture(grain,p*.022+vec2(TIME*.002,0.)).r;
 	c=mix(c,vec3(.244,.287,.31),fog*(.29+.34*veil));

@@ -50,10 +50,7 @@ func _ready():
 	for obj in town.find_children("*","MeshInstance3D"):
 		obj.material_override=stone
 	add_child(actor)
-	var body_material=material(2)
-	for part in actor.find_children("*","MeshInstance3D",true,false):
-		part.material_override=body_material
-	combat.setup(self,body_material)
+	combat.setup(self,actor.paint)
 	var layer=CanvasLayer.new()
 	add_child(layer)
 	hud.game=self
@@ -97,6 +94,7 @@ func set_view():
 	# Foot anchor at 49% of screen height. Both transforms update together.
 	cam.position=actor.position+cam.basis.z*38.-cam.basis.y*.167
 	surfaces[0].set_shader_parameter("hero",pos)
+	combat.fighter_material.set_shader_parameter("hero",pos)
 	surfaces[0].set_shader_parameter("facing",actor.rotation.y)
 
 func target(px:Vector2) -> Vector2:

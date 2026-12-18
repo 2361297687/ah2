@@ -1,0 +1,113 @@
+def cubic(a, b, c, d, t):
+    r = 1 - t
+    return a * r**3 + 3 * b * t * r * r + 3 * c * r * t * t + d * t**3
+
+
+# Capsule below the separated locks
+pts = []
+colors = []
+for j in range(41):
+    for i in range(113):
+        a = tau * i / 112
+        b = 0.002 + (1.742 + 1.179 * smooth((0.57 - cos(a)) / 1.33)) * j / 40
+        cut = 1 - 0.24 * exp(-((abs(cos(a)) / 0.24) ** 2) - ((b - 2.16) / 0.31) ** 2)
+        pts.append(
+            (cut * 209 * sin(b) * sin(a), 10 - 192 * sin(b) * cos(a), (215 + 9 * smooth(b - 1.5)) * cos(b))
+        )
+        # Shading on the underlayer, visible in profile while turning.
+        comb = a + 0.18 * sin(1.6 * b)
+        strand = 0.84 + 0.095 * cos(14 * comb) + 0.047 * cos(37 * comb) + 0.036 * cos(53 * comb)
+        colors.append(tint(mix(rgb("ab7eeb"), rgb("4c247d"), j / 40), strand))
+band(pts, colors, 113)
+
+
+def blade(a, left, right, tip, hue, ridge, back=False):
+    pts = []
+    colors = []
+    for j in range(45):
+        t = (j + 0.002) / 44.004
+        ax, ay = [cubic(a[i], left[i], left[i + 2], tip[i], t) for i in range(2)]
+        bx, by = [cubic(a[i], right[i], right[i + 2], tip[i], t) for i in range(2)]
+        for k in range(43):
+            u = k / 42
+            x = ax + (bx - ax) * u - 444
+            z = 256 - ay - (by - ay) * u
+            r = sqrt(x * x + z * z)
+            ridge_curve = sin(pi * u) ** 0.64
+            length = sin(pi * t) ** 0.6
+            # Roll the perimeter inwards beneath the adjoining lock.
+            d = sqrt(max(16.0, 219**2 - x * x - z * z)) * 1.0
+            d += length * (ridge + 26 * ridge_curve - 30) + ridge * 0.31
+            d += 0.42 * cos(40 * u + t)
+            z += 13 * smooth((z - 147) / 63) * sin(pi * t) ** 0.45
+            if r > 215:
+                d *= 1 - 0.75 * smooth((r - 215) / 15)
+            if back:
+                p = V((-x, 10 + d, z))
+                p = M.Rotation(-0.43, 3, "Z") @ p
+            else:
+                p = V((x, 10 - d, z))
+            pts.append(p)
+            grain = 0.055 * cos(46 * u + 1.9 * t) + 0.064 * cos(26 * u - 2 * t) + 0.018 * cos(98 * u + 4 * t)
+            light = 0.22 * exp(-(((t - 0.41 - 0.025 * cos(12 * u)) / 0.16) ** 2))
+            c = mix(rgb(hue), rgb("62319c"), smooth((t - 0.34) * 1.54) * 0.68)
+            colors.append(tint(c, (0.632 + 0.371 * ridge_curve + grain + light)))
+    band(pts, colors, 43, hair, True, 1)
+
+
+# Nape spikes and side layers
+for i in range(15):
+    a = 1.47 + i * 0.24
+    pts = []
+    colors = []
+    for j in range(28):
+        t = j / 27
+        b = 0.71 + (1.895 + 0.247 * cos(3.73 * i)) * t
+        for k in range(25):
+            u = (k - 12) / 12
+            h = a + 0.13 * sin(4 * i) * t + 0.245 * u * (1.0 - 0.997 * t**4)
+            r = 1.0 + (0.065 - 0.147 * u * u) * sin(pi * t) ** 0.45 + 0.095 * t**5
+            r -= 0.251 * exp(-((abs(cos(h)) / 0.29) ** 2) - ((b - 2.18) / 0.26) ** 2)
+            pts.append((r * 206 * sin(b) * sin(h), 9 - r * 193 * sin(b) * cos(h), r * 207 * cos(b)))
+            colors.append(
+                tint(mix(rgb("9571da"), rgb("482078"), t), 1.0 - 0.45 * u * u + 0.055 * cos(14 * u))
+            )
+    band(pts, colors, 25)
+# Locks sweep from a common part along asymmetric paths.
+for start, l, r, end, h in [
+    ((453, 74), (382, -5, 240, 101), (346, 93, 302, 168), (212, 240), 1),
+    ((422, 62), (265, 50, 196, 232), (260, 120, 247, 280), (243, 326), 4),
+    ((408, 79), (222, 106, 244, 298), (287, 133, 265, 347), (309, 408), 7),
+    ((498, 82), (617, 158, 590, 363), (717, 202, 612, 339), (638, 373), 3),
+    ((498, 68), (545, 177, 615, 300), (674, 171, 668, 311), (574, 405), 7),
+    ((451, 74), (243, 43, 204, 277), (323, 74, 277, 237), (303, 344), 12),
+    ((448, 74), (563, 66, 561, 333), (531, -6, 637, 155), (674, 311), 18),
+    ((450, 74), (254, 28, 215, 293), (357, 108, 325, 235), (381, 339), 26),
+    ((448, 74), (410, 135, 433, 385), (558, 18, 569, 273), (627, 342), 32),
+    ((448, 74), (301, 58, 309, 362), (466, 110, 422, 259), (528, 346), 43),
+]:
+    blade(start, l, r, end, "946ad3", h)
+for start, l, r, end, h in [
+    ((326, 186), (256, 228, 252, 312), (356, 245, 308, 307), (331, 433), 9),
+    ((392, 191), (313, 255, 291, 368), (431, 242, 372, 364), (432, 472), 15),
+    ((517, 171), (405, 224, 450, 348), (611, 206, 574, 379), (431, 463), 13),
+    ((336, 150), (238, 212, 279, 338), (422, 212, 322, 325), (356, 437), 9),
+    ((408, 147), (325, 225, 309, 302), (510, 265, 396, 337), (469, 458), 8),
+    ((549, 150), (516, 237, 612, 311), (661, 257, 593, 393), (510, 439), 10),
+    ((433, 72), (251, 38, 164, 270), (277, 168, 315, 298), (322, 352), 13),
+    ((441, 72), (523, 118, 617, 197), (594, 40, 660, 206), (659, 265), 8),
+    ((455, 72), (512, 213, 649, 178), (679, 134, 676, 346), (517, 367), 20),
+    ((434, 73), (253, 60, 220, 341), (397, 162, 293, 253), (398, 372), 21),
+    ((443, 74), (435, 148, 476, 285), (574, 88, 607, 268), (480, 418), 24),
+    ((447, 71), (291, 75, 324, 300), (487, 102, 405, 271), (487, 326), 33),
+]:
+    blade(start, l, r, end, "956bd8", h, True)
+# Shape the hair around both ears.
+for ob in scene.objects:
+    if ob.type != "MESH" or ob.data.materials[0] != hair:
+        continue
+    for v in ob.data.vertices:
+        x, y, z = v.co / K
+        if abs(x) > 145 and -158 < z < -42 and abs(y + 10) < 63:
+            mixin = smooth((53 - abs(y + 10)) / 25) * smooth((51 - abs(z + 100)) / 21)
+            v.co.x = K * copysign(abs(x) * (1 - mixin) + min(abs(x), 155) * mixin, x)
