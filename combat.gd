@@ -214,9 +214,8 @@ func tick(dt:float,manual:Vector2) -> bool:
 
 func pose():
 	if hp==0:
-		g.actor.rig.rotation.z=1.46*smoothstep(0.,.46,1.6-down)
+		g.actor.fall(1.6-down)
 		return
-	g.actor.rig.rotation.z=0.
 	if reaction.remaining>0.:
 		g.actor.flinch(reaction.recoil())
 	elif swing>=0.:

@@ -1207,21 +1207,22 @@ def lock(points,r,c):
     sweep(points,[r,r*.77,.002],[r*.68,r*.46,.002],c,6)
 
 def pugilist():
-    """Two-head-tall fighter, with an independent head pivot for the overhead view."""
-    skin='f4c9a6'; trunks='482550'; edge='ab6bc5'; cord='ead4f6'
+    """Front/back sheet: 926px tall, 461px wide, chin 431px below crown.
+    Work in a two-unit rest pose. Only the rig root is scaled in the game.
+    """
+    skin='f5cfb0'; trunks='41254e'; edge='b876c7'; cord='efdbf1'
     begin()
     surface(CLOTH)
-    # Round cheeks and a flatter face. The painted features follow this same profile.
-    profile=[(1.017,.038,.075,-.134),(1.033,.115,.158,-.113),
-             (1.066,.206,.23,-.079),(1.102,.263,.273,-.06),
-             (1.15,.316,.311,-.042),(1.202,.354,.334,-.029),
-             (1.28,.382,.348,-.02),(1.37,.398,.358,-.013),
-             (1.48,.399,.357,0),(1.62,.357,.335,0),
-             (1.745,.26,.27,0),(1.811,.116,.124,0)]
-    taper(0,0,profile,skin,64)
+    profile=[(1.067,.039,.078,-.156),(1.081,.121,.155,-.132),
+             (1.107,.218,.239,-.09),(1.146,.29,.286,-.076),
+             (1.195,.344,.327,-.058),(1.246,.38,.36,-.044),
+             (1.32,.413,.379,-.031),(1.406,.424,.392,-.018),
+             (1.538,.432,.397,0),(1.691,.401,.366,0),
+             (1.812,.316,.305,0),(1.907,.122,.15,0)]
+    taper(0,0,profile,skin,72)
     for s in [-1,1]:
-        ball(.363*s,-.048,1.205,.044,.048,.069,skin,3)
-        ball(.373*s,-.083,1.211,.021,.017,.041,'d89479',2)
+        ball(.384*s,-.054,1.268,.043,.042,.075,skin,3)
+        ball(.398*s,-.084,1.264,.021,.016,.041,'df9779',2)
 
     def face(x,z,offset):
         for a,b in zip(profile,profile[1:]):
@@ -1252,27 +1253,29 @@ def pugilist():
             return z-r,z+r
         paint(x-w,x+w,edges,tint,depth,16,5,shading)
 
+    # Almond eyes, heavy upper lids, amber iris gradient and two catchlights.
+    def lid(u):
+        return 1.294+.048*u+.025*sin(pi*u)
+    def eye(u):
+        return lid(u)-.143*max(.0001,sin(pi*u))**.45,lid(u)
     for s in [-1,1]:
-        def lid(u):
-            return 1.264+.025*u+.021*sin(pi*u)
-        def eye(u):
-            return lid(u)-.133*pow(max(.0001,sin(pi*u)),.49),lid(u)
-        paint(s*.062,s*.28,eye,'fff8f3',.003,24,6,lambda u,v:1.-.26*v**5)
-        oval(.158*s,1.225,.081,.076,'231419',.006)
-        oval(.158*s,1.225,.073,.072,'ae5531',.008,lambda u,t:.039+.99*(1-t)**2)
-        oval(.157*s,1.239,.043,.055,'1b0d14',.010)
-        oval(.158*s-.027,1.263,.016,.015,'ffffff',.013)
-        oval(.158*s+.034,1.184,.007,.008,'ffd5a1',.013)
-        paint(s*.062,s*.286,lambda u:(lid(u)-.007,lid(u)+.024*sin(pi*u)**.6),'251520',.016)
-        paint(s*.064,s*.26,lambda u:(1.308+.062*u,1.314+.055*u+.022*sin(pi*u)**.56),'392336',.005)
-    paint(-.17,-.147,lambda u:(1.076+.076*u,1.153+.003*u),'bc6c5c',.004)
-    paint(-.037,.037,lambda u:(1.081+.007*sin(pi*u),1.082+.012*sin(pi*u)),'6d3a36',.005)
-    ball(0,-.347,1.139,.012,.007,.009,skin,2)
+        paint(s*.071,s*.284,eye,'fffafa',.004,24,7,lambda u,v:1.-.34*v**4)
+        oval(.174*s,1.28,.079,.079,'301b21',.007)
+        oval(.174*s,1.28,.071,.075,'b45c3a',.009,lambda u,t:.045+.96*(1-t)**2)
+        oval(.172*s,1.289,.043,.054,'211013',.011)
+        oval(.174*s-.033,1.303,.014,.015,'ffffff',.014)
+        oval(.174*s+.033,1.232,.006,.008,'ffe0c4',.014)
+        paint(s*.071,s*.294,lambda u:(lid(u)-.004-.01*sin(pi*u),
+              lid(u)+.029*sin(pi*u)**.55),'23181d',.017)
+        paint(s*.082,s*.252,lambda u:(1.363+.04*u,1.367+.035*u+.025*sin(pi*u)**.57),'362529',.007)
+    paint(-.172,-.148,lambda u:(1.118+.084*u,1.207-.002*u),'bd735d',.005)
+    paint(-.026,.026,lambda u:(1.118+.006*sin(pi*u),1.119+.011*sin(pi*u)),'744239',.005)
+    ball(0,-.38,1.18,.011,.008,.006,skin,2)
 
-    # The cap stops at the hairline. Overlapping swept locks follow the skull
-    # from the crown to individual tapered tips, with a brushed colour gradient.
+    # Hair flows in overlapping, asymmetrical arcs. Keep a darker cap beneath
+    # the fringe and a separate layer of short tapered locks at the nape.
     def dome(a,b,r):
-        return (r*.425*sin(b)*sin(a),.017-r*.411*sin(b)*cos(a),1.464+r*.397*cos(b))
+        return (r*.445*sin(b)*sin(a),.017-r*.429*sin(b)*cos(a),1.55+r*.438*cos(b))
     def grid(points,sh,n,color):
         fs=[]
         for k in range(n,len(points)):
@@ -1282,110 +1285,118 @@ def pugilist():
     for j in range(15):
         for k in range(49):
             a=tau*k/48
-            b=.001+(1.712+1.04*min(1.,max(0.,(.74-cos(a))*1.42)))*j/14
+            b=.001+(1.783+.96*min(1.,max(0.,(.72-cos(a))*1.42)))*j/14
             pts.append(dome(a,b,1.))
             shades.append(1.-.57*(j/14)**2)
-    grid(pts,shades,49,'6842a8')
-    def tuft(a,b,width,drift,tint,layer=0.,start=.008,flip=0.):
+    grid(pts,shades,49,'6845a2')
+
+    def tuft(root,tip,b,width,curve,layer,flip,tint,start=.006):
         pts=[]; sh=[]
-        for j in range(19):
-            t=j/18
+        for j in range(22):
+            t=j/21
             polar=start+(b-start)*t
-            heading=a+drift*(t**1.85-.51)+.04*sin(pi*t)+.15*t**7
-            spread=width*(1.-.99*t**4.2)
-            for k in range(13):
-                u=k/6.-1
+            heading=root+(tip-root)*t**1.45+curve*sin(pi*t)
+            spread=width*(1.-.998*t**4.2)
+            for k in range(15):
+                u=k/7.-1
                 arch=max(0.,1.-u*u)
-                ridge=sin(t*pi)**.45
-                grain=.047*cos(14*u+1.3*t)+.024*cos(25*u-t)
-                r=1.001+ridge*(layer+.092*arch-.083*u*u+grain*.023)
-                r+=flip*t**8
+                ridge=sin(pi*t)**.53
+                grain=.051*cos(15*u+1.3*t)+.027*cos(25*u-t)
+                r=1.001+ridge*(layer+.097*arch-.093*u*u+grain*.034)+flip*t**8
+                # Turn the pointed fringe back outwards under the main sweep.
+                if start<.01 and tip<1.5:
+                    polar=start+(b-start)*t-.055*t**12
+                    heading=root+(tip-root)*t**1.45+curve*sin(pi*t)+.155*t**8
+                elif start<.01:
+                    polar=start+(b-start)*t+.069*u*sin(t*pi)
                 pts.append(dome(heading+spread*u,polar,r))
-                glint=.26*exp(-((polar-.98+.065*cos(5*u))/.16)**2)
-                sh.append((.63+.43*arch+grain+glint)*(1.05-.65*t**2))
-        grid(pts,sh,13,tint)
+                glint=.285*exp(-((polar-.94+.06*cos(5*u))/.18)**2)
+                sh.append((.63+.44*arch+grain+glint)*(1.04-.58*t**2))
+        grid(pts,sh,15,tint)
     for i in range(10):
-        tuft(1.24+i*.417,2.78+.107*sin(3.7*i),.34,.31,'8152c9',0.,1.36,.12)
+        a=1.28+i*.402
+        tuft(a-.2,a+.21,2.811+.148*sin(i*2.6),.37,-.13,.022,.145,'8056c0',1.22)
     for i in range(11):
-        tuft(1.18+i*.395,2.17+.25*sin(4.21*i),.362,.73,
-             ['9264da','8656cd','9766dd'][i%3],.028,.005,.155)
-    # Longer sideburns frame the face, shorter strands clear both eyes.
+        a=1.21+i*.393
+        tuft(a-.19,a+.29,2.16+.29*sin(3.97*i),.375,-.25,.043,.191,
+             ['9267d9','8960d3','9a6fde'][i%3])
     for s in [-1,1]:
-        tuft(s*1.14,2.34,.28,-s*.16,'7946b5',.018,.75,.043)
-    for a,b,w,d,layer in [(-1.18,2.03,.32,-.02,.04),(-.88,1.96,.37,.31,.044),
-                          (-.526,1.851,.401,.64,.066),(.73,1.85,.4,.88,.058),
-                          (.31,1.902,.45,1.05,.082),(-.093,1.947,.52,1.134,.105)]:
-        tuft(a,b,w,d,'9164d9',layer,.003,.172)
-    # Keep the head within the target silhouette in the fixed overhead camera.
-    for v in verts:
-        v.x*=.84273
-        v.y*=.873
-        v.z=1.86455+(v.z-1.867)*.926
-    detail('Head',(0,0,1.492),True)
-    begin()
-    surface(CLOTH)
-    taper(0,0,[(.64,.138,.108),(.693,.139,.114),(.784,.124,.109),
-        (.884,.137,.115),(.976,.168,.118),(1.008,.149,.109),
-        (1.025,.113,.086),(1.048,.065,.074),(1.134,.068,.078)],skin,28)
-    detail('Chest',(0,0,.675),True)
+        tuft(s*1.38,s*1.05,2.339,.3,s*.05,.024,.037,'7149a7',.81)
+    for arc in [(-1.27,-1.655,1.625,.36,.27,.036,.151),
+                (-1.13,-1.033,2.024,.34,-.215,.052,.087),
+                (-.94,-.454,1.973,.418,-.114,.066,.098),
+                (.65,1.28,1.823,.421,-.09,.065,.166),
+                (.115,.826,1.946,.471,-.091,.084,.131),
+                (-.449,.262,2.025,.579,-.157,.105,.162)]:
+        tuft(*arc,'9265dc')
+    detail('Head',(0,0,1.55),True)
 
     begin()
     surface(CLOTH)
-    taper(0,0,[(.484,.101,.058),(.514,.168,.094),(.55,.196,.133),(.589,.196,.14),(.668,.17,.125),
-        (.691,.156,.118),(.731,.15,.114)],trunks,32)
-    taper(0,0,[(.663,.158,.123),(.672,.167,.132),(.692,.168,.13),(.701,.16,.126),
-               (.714,.164,.13),(.736,.163,.125),(.743,.151,.119)],'563060',32)
+    taper(0,0,[(.646,.148,.115),(.733,.142,.114),(.802,.134,.11),
+        (.873,.136,.108),(.945,.158,.116),(.989,.171,.117),
+        (1.02,.138,.105),(1.049,.064,.066),(1.13,.064,.07)],skin,32)
+    detail('Chest',(0,0,.673),True)
+
+    begin()
+    surface(CLOTH)
+    taper(0,0,[(.485,.12,.068),(.519,.171,.111),(.573,.197,.138),
+              (.622,.19,.139),(.682,.163,.126),(.731,.15,.114)],trunks,36)
+    taper(0,0,[(.675,.156,.123),(.685,.169,.136),(.704,.166,.134),(.71,.16,.131),
+               (.721,.166,.133),(.751,.165,.127),(.759,.155,.119)],'53305d',36)
     for s in [-1,1]:
-        sweep([(0,-.144,.696),(s*.021,-.148,.714),(s*.044,-.147,.708),
-               (s*.051,-.15,.686),(s*.042,-.154,.672),(0,-.151,.696),
-               (s*.016,-.155,.634),(s*.014,-.157,.596+s*.009)],
-              [.006]*8,[.006]*8,cord,8)
-        ball(s*.014,-.158,.595+s*.009,.008,.009,.013,edge,2)
-    ball(0,-.151,.697,.014,.013,.014,cord,2)
-    detail('Shorts',(0,0,.599),True)
+        pts=[(0,-.143,.698),(s*.023,-.152,.697),(s*.053,-.156,.668),
+             (s*.059,-.161,.641),(s*.048,-.16,.632),(s*.03,-.155,.649),(0,-.149,.698),
+             (s*.012,-.158,.642),(s*.022,-.16,.59+s*.009)]
+        sweep(pts,[.007]*9,[.007]*9,cord,9)
+        ball(s*.022,-.16,.589+s*.009,.009,.009,.014,edge,2)
+    ball(0,-.152,.699,.014,.013,.013,cord,3)
+    detail('Shorts',(0,0,.598),True)
 
     for i,s in [(-1,'L'),(1,'R')]:
-        x=.115*i
+        x=.113*i
         begin()
         surface(CLOTH)
-        taper(x,0,[(.298,.115,.115,0,i*.021),(.325,.122,.121,0,i*.02),(.405,.12,.127,0,i*.012),
-                  (.515,.106,.125),(.575,.102,.118),(.62,.081,.088)],trunks,24)
-        for z,c in [(.291,edge),(.312,'391f44'),(.335,edge)]:
-            taper(x+i*.02,0,[(z,.118,.124),(z+.004,.123,.129),(z+.021,.123,.129),
-                       (z+.024,.118,.124)],c,24)
-        detail('Thigh'+s,(x,0,.586),True)
+        taper(x,0,[(.296,.126,.131,0,i*.027),(.345,.13,.135,0,i*.023),
+              (.404,.122,.129,0,i*.023),(.516,.111,.125,0,i*.007),
+              (.572,.102,.126),(.628,.083,.103)],trunks,32)
+        for z,c in [(.289,edge),(.311,'331939'),(.333,edge)]:
+            taper(x+i*(.027-(z-.289)*.066),0,[(z,.126,.131),
+                  (z+.004,.133,.139),(z+.02,.133,.139),(z+.023,.128,.133)],c,32)
+        detail('Thigh'+s,(x,0,.587),True)
         begin()
         surface(CLOTH)
-        taper(x,0,[(.058,.052,.058),(.119,.057,.064),(.181,.062,.068,.006),
-                   (.24,.074,.078,.006),(.312,.079,.085),(.359,.069,.074)],skin,20)
-        detail('Shin'+s,(x,0,.321),True)
+        taper(x,0,[(.056,.058,.061),(.118,.062,.069),(.18,.068,.073,.007),
+                   (.25,.079,.081,.009),(.314,.083,.087),(.36,.069,.074)],skin,22)
+        detail('Shin'+s,(x,0,.322),True)
         begin()
         surface(CLOTH)
-        taper(x,0,[(.02,.061,.102,-.041),(.032,.075,.13,-.058),
-                   (.061,.079,.125,-.055),(.093,.065,.092,-.027),
-                   (.127,.056,.065),(.142,.05,.054)],skin,20)
+        taper(x,0,[(.0,.071,.105,-.045),(.014,.085,.118,-.048),
+                   (.045,.087,.114,-.046),(.075,.075,.099,-.027),
+                   (.108,.062,.068),(.126,.058,.056)],skin,22)
         for j in range(5):
-            ball(x+i*(-.055+j*.028),-.165+j*.005,.043,.023-.001*j,.038,.023,skin,2)
-        detail('Boot'+s,(x,0,.091),True)
+            ball(x+i*(-.059+j*.03),-.173+j*.007,.026,.025-.001*j,.041,.026,skin,2)
+        detail('Foot'+s,(x,0,.082),True)
 
-        x=.147*i
+        x=.14*i
         begin()
         surface(CLOTH)
-        taper(x,0,[(.708,.053,.054),(.751,.059,.059),(.872,.065,.073),
-            (.93,.068,.074),(.965,.054,.058,0,-i*.008),
-            (.982,.031,.037,0,-i*.015)],skin,20)
-        for v in verts: v.z+=.044
-        detail('Shoulder'+s,(x,0,.962),True)
+        taper(x,0,[(.754,.032,.038),(.773,.06,.061),(.809,.06,.062),
+            (.922,.065,.07),(.967,.065,.072),(1.002,.056,.061,0,-i*.007),
+            (1.027,.027,.035,0,-i*.022)],skin,24)
+        detail('Shoulder'+s,(x,0,.965),True)
         begin()
         surface(CLOTH)
-        taper(x,0,[(.547,.061,.062),(.612,.055,.059),(.684,.061,.065),
-                    (.724,.061,.061),(.763,.053,.054)],skin,18)
-        ball(x,0,.52,.075,.079,.083,skin,3)
+        taper(x,0,[(.577,.055,.052),(.622,.059,.063),(.717,.066,.068),
+                   (.77,.061,.062),(.797,.054,.057),(.819,.041,.04)],skin,22)
+        detail('Elbow'+s,(x,0,.781),True)
+        begin()
+        surface(CLOTH)
+        ball(x,0,.555,.077,.08,.089,skin,3)
         for j in range(4):
-            ball(x-i*.014,-.046+.032*j,.475,.05,.026,.035,skin,2)
-        ball(x-i*.048,-.049,.512,.038,.038,.047,skin,2)
-        for v in verts: v.z+=.044
-        detail('Fist'+s,(x,0,.775),True)
+            ball(x-i*.013,-.049+.032*j,.513,.056,.027,.041,skin,2)
+        ball(x-i*.055,-.049,.548,.037,.041,.045,skin,3)
+        detail('Fist'+s,(x,0,.607),True)
 pugilist()
 export('fighter')
 def hound():

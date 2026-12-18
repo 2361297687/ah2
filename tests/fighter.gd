@@ -17,18 +17,45 @@ func run():
 	var box=AABB(Vector3.UP,Vector3.ZERO)
 	for part in a.rig.find_children("*","MeshInstance3D",true,false):
 		box=box.merge(bounds(part))
-	# Version 6, measured from the same camera before changing the rig.
-	print("Fighter size ",box.size," sole ",box.position.y)
-	assert(absf(box.size.y-1.866843)<.002)
+	# The reference is 461 by 926 pixels. The root is the only scaled node.
+	assert(a.rig.scale.is_equal_approx(Vector3.ONE*a.MODEL_SCALE))
+	for part in a.rig.find_children("*","MeshInstance3D",true,false):
+		assert(part.scale.is_equal_approx(Vector3.ONE))
+	assert(absf(box.size.x/box.size.y-461./926.)<.009)
 	assert(absf(box.size.x-.796625)<.002)
-	assert(absf(box.position.y-.02)<.001)
-	var head=bounds(a.rig.get_node("Chest/Head"))
-	assert(head.size.y/box.size.y>.40 and head.size.y/box.size.y<.5)
+	assert(absf(box.position.y-a.FLOOR)<.001)
+	var head=bounds(a.head)
+	assert(absf(head.size.y/box.size.y-431./926.)<.03)
+	print("PASS: uniform scale, reference silhouette, standing size ",box.size)
 	for side in [-1,1]:
 		a.animate(0.,.016)
 		a.punch(g.combat.IMPACT,side)
-		var s="L" if side==1 else "R"
-		var hand=bounds(a.rig.get_node("Chest/Shoulder"+s+"/Fist"+s))
-		assert(hand.end.z>.53 and hand.end.z>bounds(a.rig.get_node("Chest/Head")).end.z)
-	print("PASS: original standing size, sole height and both fists clear the head at impact")
+		var hand=bounds(a.arms[0 if side==1 else 1][2])
+		assert(hand.end.z>bounds(a.head).end.z+.04)
+		assert(hand.end.z>bounds(a.arms[1 if side==1 else 0][2]).end.z+.2)
+	print("PASS: alternating strikes extend in front of the fringe")
+	for speed in [2.5,5.5]:
+		for frame in 30: a.animate(speed/60.,1./60.)
+		var planted=[0,0]
+		var lifted=[0,0]
+		for frame in 120:
+			a.animate(speed/120.,1./120.)
+			for i in 2:
+				var y=bounds(a.legs[i][2]).position.y
+				var phase=fposmod(a.phase+i*.5,1.)
+				assert(y>=a.FLOOR-.001)
+				if phase<(.406 if speed==2.5 else .204):
+					assert(absf(y-a.FLOOR)<.001)
+					planted[i]+=1
+				if y>.095: lifted[i]+=1
+		assert(planted.min()>10 and lifted.min()>5)
+		print("PASS: both feet lift and plant at ",speed," m/s")
+	for frame in 48:
+		a.animate(0.,1./60.)
+		a.fall(frame/60.)
+		assert(bounds(a.head).position.y>=0.)
+	assert(bounds(a.head).position.y<.03)
+	a.animate(0.,1./60.)
+	assert(a.rig.rotation.is_zero_approx())
+	print("PASS: fall, ground clearance and recovery")
 	quit()
