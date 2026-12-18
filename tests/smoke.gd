@@ -40,9 +40,11 @@ func run():
 	for fps in [30,60,120]:
 		g.pos=Vector2.ZERO
 		g.set_view()
+		var start_phase = g.actor.phase
 		h.handle(0,h.stick()+Vector2(72,0),true,false)
 		for i in fps: g._process(1./fps)
 		assert(abs(g.pos.x-5.5)<.005 and g.actor.mode==2)
+		assert(absf(fposmod(g.actor.phase-start_phase,1.)-.2)<.001)
 		assert((g.cam.unproject_position(g.actor.position)/size).distance_to(anchor)<.001)
 		h.handle(0,h.stick(),false,false)
 		var p=g.pos

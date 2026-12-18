@@ -21,6 +21,9 @@ func coord(vertex:int,frame:int,axis:int) -> float:
 
 func check_gait(start:int,count:int):
 	var lift := 0.
+	var in_air := PackedByteArray()
+	in_air.resize(count)
+	in_air.fill(1)
 	for side in 2:
 		var planted := 0
 		for frame in count:
@@ -28,10 +31,39 @@ func check_gait(start:int,count:int):
 			for v in feet[side]:
 				y=minf(y,coord(v,start+frame,1))
 			assert(y>=-.005)
-			if y<.002: planted+=1
+			if y<.002:
+				planted+=1
+				in_air[frame]=0
 			lift=maxf(lift,y)
 		assert(planted>=count*.35 and planted<=count*.67)
+	if start==a.RUN:
+		# Two separate flights per loop, one before each touchdown.
+		var half := count >> 1
+		assert(in_air.slice(0,half)==in_air.slice(half,count))
+		assert(in_air.count(1)>=4 and in_air[0]==0 and in_air[count-1]==1)
+	else:
+		assert(not in_air.has(1))
 	return lift
+
+func check_run():
+	# Check the actual cuff vertices near both knees, including the loop seam.
+	for v in rest.size():
+		if absf(rest[v].y-.32)>.02 or absf(rest[v].x)<.085: continue
+		for i in a.RUN_SAMPLES:
+			var frame: int = a.RUN+i
+			var next: int = a.RUN+(i+1)%a.RUN_SAMPLES
+			var d := Vector3.ZERO
+			for axis in 3: d[axis]=coord(v,next,axis)-coord(v,frame,axis)
+			assert(d.length()<.105)
+	for side in 2:
+		var contact: int = a.RUN+side*(a.RUN_SAMPLES >> 1)
+		var swing := [0.,0.]
+		for hand in 2:
+			for v in hands[hand]: swing[hand]+=coord(v,contact,2)
+			swing[hand]/=hands[hand].size()
+		# When the opposite leg lands, this fist should be forward.
+		assert(swing[side]>.30 and swing[1-side]<-.10)
+	print("PASS: run flight, knee continuity and opposite arm swing")
 
 func run():
 	var g=load("res://town.tscn").instantiate()
@@ -43,7 +75,9 @@ func run():
 	assert(absf(box.size.x/box.size.y-461./926.)<.009)
 	assert(absf(box.size.y-1.586)<.003)
 	assert(absf(box.position.y-a.FLOOR)<.001)
-	assert(absf(bounds(a.head).size.y/box.size.y-431./926.)<.03)
+	var head = bounds(a.head)
+	assert(absf(head.size.y/box.size.y-431./926.)<.03)
+	assert(absf(head.size.z/head.size.x-.84)<.02)
 	print("PASS: uniform scale, reference silhouette, standing size ",box.size)
 	rest=a.body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	pixels=a.atlas.get_image().get_data()
@@ -55,8 +89,9 @@ func run():
 		for axis in 3:
 			assert(absf(p[axis]-coord(v,0,axis))<.0001)
 	var walk=check_gait(a.WALK,24)
-	var run_lift=check_gait(a.RUN,16)
+	var run_lift=check_gait(a.RUN,a.RUN_SAMPLES)
 	assert(run_lift>walk*1.5)
+	check_run()
 	print("PASS: planted feet and swing heights ",walk," / ",run_lift)
 	for i in 2:
 		a.animate(0.,.016)

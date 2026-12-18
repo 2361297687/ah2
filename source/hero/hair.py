@@ -56,8 +56,9 @@ def blade(a, left, right, tip, hue, ridge, back=False):
 
 
 # Nape spikes and side layers
-for i in range(15):
-    a = 1.47 + i * 0.24
+for i in range(1, 14):
+    # Keep the ends behind the lobes on both sides of the head.
+    a = 1.47 + i * 0.24 + 0.15 * cos((i - 1) * pi / 12)
     pts = []
     colors = []
     for j in range(28):
@@ -102,6 +103,35 @@ for start, l, r, end, h in [
     ((447, 71), (291, 75, 324, 300), (487, 102, 405, 271), (487, 326), 33),
 ]:
     blade(start, l, r, end, "956bd8", h, True)
+# Flow over the side of the crown into the temple and the nape. Each
+# lock overlaps the next one at its root and narrows to a swept tip.
+for side in (-1, 1):
+    for azimuth, tip, sweep in [
+        (1.12, 1.95, -0.16),
+        (1.41, 1.80, -0.12),
+        (1.70, 1.92, 0.17),
+        (1.99, 2.10, 0.22),
+        (2.28, 1.83, 0.24),
+    ]:
+        pts = []
+        colors = []
+        for row in range(28):
+            t = row / 27
+            b = 0.09 + (tip - 0.09) * t
+            for col in range(25):
+                u = col / 12 - 1
+                h = azimuth + sweep * t**2 + 0.11 * side * sin(pi * t)
+                h += 0.27 * u * (1 - t**3)
+                crest = (1 - u * u) * sin(pi * t) ** 0.55
+                r = 200 + 24 * crest + 22 * t**5
+                x = side * r * sin(b) * sin(h)
+                y = 9 - r * sin(b) * cos(h)
+                z = (211 + 8 * crest) * cos(b)
+                pts.append((x, y, z))
+                grain = 0.05 * cos(19 * u + 2 * t) + 0.04 * cos(11 * u - t)
+                c = mix(rgb("a77ce7"), rgb("693aa6"), smooth(t))
+                colors.append(tint(c, 0.74 + 0.35 * crest + grain))
+        band(pts, colors, 25, hair, side < 0)
 # Shape the hair around both ears.
 for ob in scene.objects:
     if ob.type != "MESH" or ob.data.materials[0] != hair:

@@ -155,6 +155,12 @@ def mesh(parts, animated):
         tags = g
         mask = g == 2
         v[mask, 2] -= 7 * motion.smooth((v[mask, 2] - 194) / 22) * motion.smooth((-v[mask, 1] - 10) / 48)
+        # Narrow the skull in depth, keeping the portrait's X/Z silhouette.
+        # Shape face, eye inlays, lids and hair together before computing normals.
+        depth = v[:, 1]
+        nape = motion.smooth((depth + 70) / 210)
+        jaw = motion.smooth((-v[:, 2] - 65) / 110)
+        depth *= 0.79 - 0.07 * nape + 0.065 * jaw * (1 - nape)
     v = world(v)
     # Store sRGB pigment for the unshaded shader; preserve dark eye detail.
     pigment = np.where(c < 0.0031308, 12.92 * c, 1.055 * c ** (1 / 2.4) - 0.055)
@@ -178,7 +184,7 @@ def encode(q, f):
 bodyparts, headparts = collect()
 bodydata, faces = mesh(bodyparts, True)
 headdata, _ = mesh(headparts, False)
-samples = [(-1, 0)] + [(m, i) for m, n in enumerate([24, 16, 48]) for i in range(n)]
+samples = [(-1, 0)] + [(m, i) for m, n in enumerate([24, motion.RUN_SAMPLES, 48]) for i in range(n)]
 samples += [(3, i) for i in [*range(10, 20), *range(26, 43)]]
 keys = []
 atlas = []
@@ -192,5 +198,5 @@ texels = np.pad(texels, ((0, (-len(texels)) % 2048), (0, 0)))
 assert len(texels) <= 2048**2
 raw = bodydata + headdata + struct.pack("<I", len(keys)) + np.array(keys, "<f4").tobytes() + texels.tobytes()
 out = folder.parents[1] / "art" / "fighter.bin"
-out.write_bytes(b"AH09" + struct.pack("<I", len(raw)) + zlib.compress(raw, 9))
+out.write_bytes(b"AH10" + struct.pack("<I", len(raw)) + zlib.compress(raw, 9))
 print(out, len(keys), out.stat().st_size)

@@ -1,16 +1,18 @@
 # 灰烬渡口
 
-[在线试玩](https://2361297687.github.io/ah2/?v=9) · [技术基线与镜头校准](docs/architecture.md)
+[在线试玩](https://2361297687.github.io/ah2/?v=10) · [技术基线与镜头校准](docs/architecture.md)
 
-[角色动作预览](docs/character-motion.mp4) · [网页版压缩包](releases/Web.zip)
+[角色实机近景](docs/fighter.png) · [网页版压缩包](releases/Web.zip)
 
 原创暗黑奇幻城镇与近战 Demo，使用 Godot 4.7.2 和 Blender 4.3.2。沿用原有房屋和地面的画质参数。房屋、屋顶和城墙保持不透明，角色会被前景自然遮挡。
 
-## 第九版角色
+## 第十版角色
 
-紫发角色使用动作预览中的 Blender 模型和动作曲线。游戏里站立高约 1.586 米，走路和奔跑共用步态，跑步时抬膝更高、步幅更大。连续攻击会交替打出上步直拳和后手重拳。受击会后仰、闭眼并打断当前动作。
+紫发角色站立高约 1.586 米。头部前后厚度缩小约 24%，保留正面宽度，重新梳理了头顶和耳后的发束。
 
-![第九版广场实机画面](docs/ashfall.png)
+从广场向左或向右跑，可以看清侧面的蹬地、腾空和屈膝落地。奔跑采用独立的 32 帧循环，肩膀和骨盆反向转动，左右手随步伐交替摆动。连续攻击会交替打出上步直拳和后手重拳。受击会后仰、闭眼并打断当前动作。
+
+![第十版广场实机画面](docs/ashfall.png)
 
 ## 去村外试拳
 
@@ -73,7 +75,7 @@ godot
 
 Web 压缩包解压后要通过 HTTP 服务运行。在解压目录内执行 `python3 -m http.server 8000 --bind 127.0.0.1`，用支持 WebGL 2 的浏览器访问 http://127.0.0.1:8000/ 。
 
-安装对应导出模板后可重建。Android 需要另配 JDK 和 Android SDK。测试包为 ARM64 调试签名版。GitHub Pages 从独立的 gh-pages 分支根目录发布。
+安装对应导出模板后可重建。Android 需要另配 JDK 和 Android SDK。Android 导出预设使用 ARM64。GitHub Pages 从独立的 gh-pages 分支根目录发布。
 
 ```sh
 mkdir -p build

@@ -7,7 +7,10 @@ const MODEL_SCALE := .798
 const FLOOR := .012
 const WALK := 1
 const RUN := WALK + 24
-const PUNCH := RUN + 16
+const RUN_SAMPLES := 32
+const WALK_STRIDE := 1.16
+const RUN_STRIDE := 2.50
+const PUNCH := RUN + RUN_SAMPLES
 const HURT := PUNCH + 48
 const KEYS := HURT + 27
 const ATLAS_WIDTH := 2048
@@ -58,7 +61,7 @@ func _ready():
 	var size := file.get_32()
 	var stream := StreamPeerBuffer.new()
 	stream.data_array=file.get_buffer(file.get_length()-8).decompress(size,FileAccess.COMPRESSION_DEFLATE)
-	assert(header=="AH09" and stream.get_size()==size)
+	assert(header=="AH10" and stream.get_size()==size)
 	body.mesh=_mesh(stream)
 	head.mesh=_mesh(stream)
 	var frames := stream.get_u32()
@@ -105,16 +108,19 @@ func animate(distance:float,dt:float):
 	guard=move_toward(guard,0.,dt*4.)
 	# Advance by distance even on partial navigation steps. Keep the same
 	# supporting foot when crossing the joystick's walk/run threshold.
-	phase=fposmod(phase+distance/lerpf(1.16,2.12,effort),1.)
+	# Use the current speed band immediately. Blending stride lengths
+	# would play the first steps too fast on a standing start.
+	var stride := RUN_STRIDE if mode==Mode.RUN else WALK_STRIDE
+	phase=fposmod(phase+distance/stride,1.)
 	walk_pair=_pair(WALK,24.*phase,24)
-	run_pair=_pair(RUN,16.*phase,16)
+	run_pair=_pair(RUN,RUN_SAMPLES*phase,RUN_SAMPLES)
 	rig.rotation=Vector3.ZERO
 	rig.position=Vector3.UP*FLOOR
 	if guard>0.:
 		var gait := run_pair if effort>.5 else walk_pair
 		_pose(gait,Vector3(guard_frame,guard_frame,0),guard,lerpf(weight,1.,guard))
 	else:
-		_pose(walk_pair,run_pair,effort,weight)
+		_pose(walk_pair,run_pair,smoothstep(0.,1.,effort),weight)
 	head.position.y+=.006*sin(time*2.94)*(1.-weight)*(1.-guard)
 
 func punch(t:float,lead:int):
