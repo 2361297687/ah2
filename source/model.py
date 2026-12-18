@@ -485,7 +485,7 @@ def monument(x,y):
     for i in [-1,1]: brazier(i*1.07,-1.02,.61,.91)
     finish('Shrine'+str(len(obs)))
 # The market square, north gate and winding lanes
-houses([(-10,10,.68),(10.7,11,-.77),(-18,.4,1.18),(19,1,-1.15),(-15,-16,2.21),(15,-16,-2.29),(2,-28,2.97),(19,-21,-2),(-20,21,.78),(21,22,-.5),(-5,23,.14)])
+houses([(-10,10,.68),(10.7,11,-.77),(-18,.4,1.18),(19,1,-1.15),(-15,-16,2.21),(15,-16,-2.29),(17,-29,2.97),(19,-21,-2),(-20,21,.78),(21,22,-.5),(-5,23,.14)])
 monument(6.64,1.77)
 cart(-10,-2.4,-.78)
 cart(12.6,5.41,.64)
@@ -493,7 +493,7 @@ for x,y,h in [(-13.1,4.34,7),(-3.77,10.82,6.7),(12.2,-4,7),(5.4,-12,6),(-6,-8.89
     tree(x,y,h)
 for i in range(10):
     for j in [-1,1]:
-        tree(i*6-27,j*27+u(-1,1),u(7,12))
+        tree((i*6-27)*(4 if j<0 and i in [4,5] else 1),j*27+u(-1,1),u(7,12))
 begin()
 for x,y in [(-3.67,1.87),(-8,-15),(11,-7),(-10,16),(6,18)]:
     block(x,y,1.62,1.62,.55)
@@ -517,7 +517,7 @@ for x,y,a in [(-6.35,2,.32),(9,-5,-1),(-14,-5,.41),(-3,-15,.58),(2.98,11.6,-.46)
     flag(.92,0,3.25,2.25,.89)
     for i in range(4): pot(0,0,.18+i*.94,.134,.078,iron)
 place(0,0)
-for x,y,a in [(-6,-5.5,-.68),(-1,14,.77),(12,-9,.72),(17,6,-.7),(-17,12,.94),(2,-15,.62)]:
+for x,y,a in [(-6,-5.5,-.68),(-1,14,.77),(12,-9,.72),(17,6,-.7),(-17,12,.94),(3.65,-15,.62)]:
     place(x,y,0,a)
     block(x,y,4.39,.23,.89,a)
     for i in range(5):
@@ -529,8 +529,13 @@ for a in [0,pi/2,pi,-pi/2]:
     place(0,0,0,a)
     for j in range(9):
         for k in range(46):
-            cube(k*1.1-25+(j%2)*.4,24,j*.41,.99,.8,.399,pick(stones))
-    for k in range(41): cube(k*1.25-25,24,3.77,.77,.78,.89,pick(stones))
+            x=k*1.1-25+(j%2)*.4
+            col=pick(stones)
+            if a!=pi or abs(x)>4: cube(x,24,j*.41,.99,.8,.399,col)
+    for k in range(41):
+        x=k*1.25-25
+        col=pick(stones)
+        if a!=pi or abs(x)>4: cube(x,24,3.77,.77,.78,.89,col)
 finish('Outskirts')
 begin()
 for k in range(4700):
@@ -545,8 +550,71 @@ for k in range(4700):
         for j in range(8):
             a=u(0,tau); r=u(.03,.27); h=u(.063,.41)
             X=x+cos(a)*r; Y=y+sin(a)*r
-            add([(X-.03,Y,.0),(X+.04,Y,0),(X+.136*cos(a),Y+.13*sin(a),h)],[(0,1,2)],pick(['948452','766639','494d31','686348','626440']),[.17,.19,1])
+            col=pick(['948452','766639','494d31','686348','626440'])
+            if y<-5 and abs(x)<1.87: continue
+            add([(X-.03,Y,.0),(X+.04,Y,0),(X+.136*cos(a),Y+.13*sin(a),h)],[(0,1,2)],col,[.17,.19,1])
 finish('Heath')
+# South road. Keep the centre of the battlefield clear, with silhouettes along its edges.
+def burial_ground():
+    random.seed(607)
+    for x,y,h in [(-12,-33,8),(12,-36,8),(-9,-42,7),(10,-45,8),(-15,-41,9),(14,-29,7)]:
+        tree(x,y,h)
+    begin()
+    for sign in [-1,1]:
+        x=sign*4.23
+        block(x,-24,1.89,2.04,5.1)
+        for j in range(12):
+            w=1.88 if j in [0,1,8,11] else 1.62
+            cube(x,-24,.21+j*.412,w,w,.4,pick(stones))
+        for i in [-1,1]:
+            for j in [-1,1]:
+                cube(x+i*.68,-24+j*.68,5.17,.49,.49,.56,stones[1])
+                pot(x+i*.68,-24+j*.68,5.45,.161,.62,iron,.012)
+        flag(x,-25.05,4.78,2.54,.92)
+        brazier(x-sign*.93,-24.77,1.48,1.16)
+        for k in range(12):
+            X=sign*(6.1+k*.92)
+            for j in range(4):
+                cube(X,-46,.236+j*.472,.91,.634,.46,pick(stones))
+        for k in range(24):
+            y=-25-k*.888
+            for j in range(3):
+                cube(sign*13,y,.236+j*.472,.72,.863,.46,pick(stones))
+        # Grave markers and broken shrines.
+        for j in range(11):
+            x=sign*u(7.5,11.9)
+            y=-28-j*1.56
+            place(x,y,0,u(-.37,.37))
+            if j==5:
+                brazier(0,0,0,1.6)
+                for h in range(3): cube(0,0,.097+h*.192,1.49-h*.23,1.49-h*.23,.19,pick(stones))
+            else:
+                height=u(.6,1.62)
+                cube(0,0,.125,.91,.59,.25,pick(stones))
+                cube(0,0,height*.5,.644,.247,height,pick(stones))
+                cube(0,-.136,height*.58,.421,.026,height*.64,'504942')
+                for d in [-1,1]:
+                    board((0,0,height+.294),(.327*d,0,height),.143,.33,stones[2])
+                cube(0,-.161,height*.59,.048,.082,height*.42,bone)
+                cube(0,-.161,height*.667,.289,.087,.048,bone)
+                if j%3==2: pot(0,0,height+.28,.06,.36,iron,.004)
+            block(x,y,.94,.65,1.24)
+            place(0,0)
+    for k in range(1160):
+        x=u(-14,14); y=u(-47,-24)
+        if abs(x+.99*sin(y*.56))<1.93 and k%7: continue
+        if k%4==0:
+            r=u(.043,.189)
+            ball(x,y,.014,r,.84*r,r*.59,pick(stones+woods))
+        else:
+            for j in range(7):
+                a=u(0,tau); X=x+.232*cos(a); Y=y+.232*sin(a)
+                add([(X-.042,Y,0),(X+.042,Y,0),(X+.19*cos(a),Y+.14*sin(a),u(.085,.46))],
+                    [(0,1,2)],pick(['8b7849','9b743b','676039','52603e','706644']),[.13,.21,1])
+    finish('Necropolis')
+town_rng=random.getstate()
+burial_ground()
+random.setstate(town_rng)
 export('town')
 for name,rows in [('walls',obs),('lights',fires)]:
     with open(art+name+'.json','w') as f: json.dump(rows,f)
@@ -811,8 +879,68 @@ for side,name in [(-1,'L'),(1,'R')]:
 mantle()
 
 export('sentinel')
-for name in ['town','sentinel']: bpy.ops.import_scene.gltf(filepath=art+name+'.glb')
-bpy.ops.mesh.primitive_plane_add(size=90)
+# Cinder hound. +Z in Godot is -Y in Blender.
+def hound():
+    hide='533334'; pelt='3d3033'; ash='89746b'; tusk='e7c592'
+    begin()
+    surface(CLOTH)
+    ball(0,-.184,.768,.339,.564,.393,hide,2)
+    ball(0,.259,.703,.27,.47,.274,pelt,2)
+    ball(0,.524,.758,.287,.322,.32,hide,2)
+    beam((0,-.27,.791),(0,-.68,1.008),.373,pelt,.245,10)
+    for s in [-1,1]:
+        for j in range(5):
+            y=-.45+j*.163
+            beam((s*.252,y,.906),(s*(.335-j*.018),y+.173,.647),.08,ash,.01,6)
+        for j in range(3):
+            beam((s*.164,-.53+j*.119,1.022),(s*.397,-.292+j*.119,1.324-.05*j),.126,hide,.01)
+    for i in range(8):
+        y=-.589+.151*i
+        z=1.132-.232*(i/7)
+        beam((0,y,z-.08),(0,y+.21,z+.35-.024*i),.119,'29222b',.003,6)
+        for s in [-1,1]:
+            beam((.081*s,y+.044,z+.026),(.166*s,y+.136,z-.056),.021,'ff622b',.003,5)
+    frame([(0,.612,.792),(0,.91,.719),(0,1.223,.525),(0,1.47,.59)],.064,pelt)
+    beam((0,1.12,.585),(0,1.604,.636),.129,hide,.017)
+    detail('Spine',(0,0,.73),True)
+    begin()
+    surface(MASON)
+    ball(0,-.782,.946,.294,.284,.287,pelt,2)
+    ball(0,-.946,.99,.237,.248,.192,'cbb08c',2)
+    ball(0,-1.103,.885,.157,.233,.117,ash,2)
+    ball(0,-1.292,.929,.113,.066,.066,'261b21')
+    ball(0,-1.078,.781,.131,.212,.082,'330f14')
+    for s in [-1,1]:
+        beam((s*.16,-.689,1.052),(s*.321,-.466,1.383),.124,hide,.009)
+        beam((s*.148,-.828,1.107),(s*.34,-.746,1.324),.109,bone,.066)
+        beam((s*.34,-.746,1.324),(s*.446,-.512,1.511),.07,tusk,.005)
+        ball(s*.182,-1.055,.998,.108,.103,.089,'261d23',2)
+        ball(s*.192,-1.107,1.012,.072,.059,.041,'ff7729',2)
+        beam((s*.089,-1.121,1.046),(s*.313,-.938,1.178),.041,tusk,.069,7)
+        for j in range(3):
+            beam((s*.117,-1.22+j*.076,.862),(s*.13,-1.251+j*.088,.681+j*.03),.037,tusk,.004)
+        for j in range(4):
+            beam((s*.209,-.943+j*.075,.887),(s*.373,-.812+j*.071,.651),.083,ash,.004)
+    detail('Skull',(0,-.593,.955),True)
+    for i in [-1,1]:
+        for front in [True,False]:
+            begin()
+            surface(CLOTH)
+            x=i*.236; y=-.366 if front else .476
+            ball(x,y,.636,.163,.209,.297,hide,2)
+            dy=y+(.114 if front else .213)
+            beam((x,y,.632),(x,dy,.355),.13,pelt,.092)
+            beam((x,dy,.355),(x,y,.097),.089,ash,.065)
+            ball(x,y-.063,.096,.12,.156,.1,pelt,2)
+            for j in [-1,0,1]:
+                beam((x+j*.064,y-.135,.101),(x+j*.064,y-.277,.038),.044,tusk,.008)
+            detail(('Fore' if front else 'Hind')+('L' if i<0 else 'R'),(x,y,.764),True)
+hound()
+export('hound')
+for name in ['town','sentinel','hound']: bpy.ops.import_scene.gltf(filepath=art+name+'.glb')
+for ob in bpy.context.scene.objects:
+    if ob.name.startswith(('Spine','Skull','Fore','Hind')): ob.location.y-=33
+bpy.ops.mesh.primitive_plane_add(size=100)
 for area in bpy.context.screen.areas:
     if area.type=='VIEW_3D': area.spaces.active.shading.color_type='VERTEX'
 bpy.ops.wm.save_as_mainfile(filepath=out+'/source/Ashfall.blend',compress=True)

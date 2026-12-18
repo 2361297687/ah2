@@ -7,28 +7,36 @@ func run():
 	g.set_process(false)
 	await process_frame
 	var h=g.hud
-	assert(g.fires.size()==18)
+	h.mobile=true
+	assert(g.fires.size()==22)
 	var size=root.get_visible_rect().size
 	var anchor=g.cam.unproject_position(g.actor.position)/size
 	assert(anchor.distance_to(Vector2(.5,.49))<.001)
 	var top=g.cam.unproject_position(Vector3.UP*1.92)/size
 	assert(abs(anchor.y-top.y-.1)<.002)
-	# Rotated instances share meshes but must fade at their own world positions.
+	# A sentinel behind a house must not trigger a material swap or a cutout.
 	var buildings=[]
 	var models={}
-	for ob in g.occluders:
-		if ob[0].name.begins_with("Hall"):
-			buildings.append(ob)
-			models[ob[0].mesh]=true
-			assert(ob[1].distance_to(ob[0].global_transform*ob[0].get_aabb().get_center())<.01)
+	for ob in g.find_children("Hall*","MeshInstance3D",true,false):
+		buildings.append(ob)
+		models[ob.mesh]=true
 	assert(buildings.size()==11 and models.size()==3)
-	var hall=buildings[0]
-	g.pos=Vector2(hall[1].x,hall[1].z-7.)
+	var counts=[]
+	for mesh in models:
+		counts.append(mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()/3)
+	counts.sort()
+	assert(counts==[23571,23781,24350])
+	assert(root.msaa_3d==Viewport.MSAA_2X)
+	assert(is_equal_approx(g.cam.size,16.7))
+	assert(is_equal_approx(g.cam.rotation.x,-PI/6))
+	g.pos=Vector2(-10,-18)
 	g.set_view()
-	assert(hall[0].material_override==g.surfaces[2])
+	for ob in buildings:
+		assert(ob.material_override==g.surfaces[1])
+		assert(ob.visible)
+	assert(not "discard" in g.surfaces[1].shader.code)
 	g.pos=Vector2.ZERO
 	g.set_view()
-	assert(hall[0].material_override==g.surfaces[1])
 	for fps in [30,60,120]:
 		g.pos=Vector2.ZERO
 		g.set_view()

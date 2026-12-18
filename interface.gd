@@ -6,6 +6,7 @@ const GOLD=Color("d1b17a")
 const GLOW=Color("fee6b2")
 var game
 var finger := -1
+var strike_id := -1
 var point_id := -1
 var origin := Vector2.ZERO
 var cursor := Vector2.ZERO
@@ -43,6 +44,8 @@ func button() -> Vector2:
 func stick() -> Vector2:
 	return Vector2(139+inset.x,size.y-139-inset.y)
 func reset():
+	strike_id=-1
+	game.combat.cancel()
 	finger=-1
 	point_id=-1
 	game.analog=Vector2.ZERO
@@ -51,8 +54,17 @@ func reset():
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and game: reset()
 
+func attack_pad() -> Vector2:
+	return Vector2(size.x-135-inset.x,stick().y+8)
+func run_pad() -> Vector2:
+	return attack_pad()-Vector2(83,116)
+func guide() -> Vector2:
+	return Vector2(size.x*.5,46+inset.y)
 func handle(id,p,down,drag):
 	if not down:
+		if id==strike_id:
+			strike_id=-1
+			game.combat.held=false
 		if finger==id:
 			finger=-1
 			game.analog=Vector2.ZERO
@@ -60,20 +72,36 @@ func handle(id,p,down,drag):
 			point_id=-1
 			game.release_click()
 		return
+	if game.combat.hp<=0: return
 	if not drag:
-		if (p-button()).abs().x<89 and abs(p.y-button().y)<43 or p.distance_to(Vector2(size.x-124-inset.x,stick().y))<64 and mobile:
+		if (mobile and p.distance_to(attack_pad())<83) or id==101 or id==102:
+			if strike_id==-1:
+				strike_id=id
+				if id==101:
+					game.combat.command(game.combat.pick(p),true,game.pos.direction_to(game.target(p)))
+				else: game.combat.attack_button()
+				mark_age=1.
+			return
+		if (abs(p.x-button().x)<89 and abs(p.y-button().y)<43) or (mobile and p.distance_to(run_pad())<55):
 			game.running=not game.running
 			return
-		if p.distance_to(stick())<112 or (mobile and p.x<size.x*.29 and p.y>size.y*.51):
+		if abs(p.x-guide().x)<118 and abs(p.y-guide().y)<34 and guide_visible():
+			game.go_to(Vector2(0,26.75))
+			return
+		if mobile and (p.distance_to(stick())<112 or (p.x<size.x*.29 and p.y>size.y*.51)):
 			if finger<0:
 				finger=id
 				origin=stick() if p.distance_to(stick())<95 else p
 				game.route.clear()
-		elif finger<0 and point_id==-1 and not (abs(p.x-base().x)<381 and p.y>base().y-43):
-			point_id=id
+		elif finger<0 and point_id==-1 and strike_id==-1 and not (abs(p.x-base().x)<381 and p.y>base().y-43):
 			game.start_click(p)
-			mark_age=0.
-			if not game.route.is_empty(): marker=game.route[-1]
+			if game.combat.held:
+				strike_id=id
+				mark_age=1.
+			else:
+				point_id=id
+				mark_age=0.
+				if not game.route.is_empty(): marker=game.route[-1]
 	if id==finger:
 		var v=(p-origin)/72.
 		game.analog=v.limit_length() if v.length()>.094 else Vector2.ZERO
@@ -84,12 +112,16 @@ func _input(e):
 		mobile=true
 		handle(e.index,e.position,e.pressed and not e.canceled,false)
 	elif e is InputEventScreenDrag: handle(e.index,e.position,true,true)
-	elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
-		handle(100,e.position,e.pressed,false)
-	elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
-		handle(100,e.position,true,true)
-	elif e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_R:
-		game.running=not game.running
+	elif e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+		handle(100 if e.button_index==MOUSE_BUTTON_LEFT else 101,e.position,e.pressed,false)
+	elif e is InputEventMouseMotion:
+		cursor=e.position
+		if game.combat.held and game.combat.stand and not game.combat.focus:
+			game.combat.aim=game.pos.direction_to(game.target(cursor))
+		if e.button_mask & MOUSE_BUTTON_MASK_LEFT: handle(100,e.position,true,true)
+	elif e is InputEventKey and not e.echo:
+		if e.keycode==KEY_R and e.pressed: game.running=not game.running
+		elif e.keycode==KEY_SPACE: handle(102,attack_pad(),e.pressed,false)
 
 func circle(p,r,c):
 	draw_circle(p,r,c,true,-1,true)
@@ -108,6 +140,7 @@ func metal(a,b,w):
 	draw_line(a,b,LINE,w,true)
 	draw_line(a-Vector2(0,1),b-Vector2(0,1),GOLD,1.2,true)
 func _draw():
+	combat_ui()
 	var b=base()
 	if mark_age<.4:
 		mark_age+=get_process_delta_time()
@@ -142,10 +175,10 @@ func _draw():
 		lozenge(p-Vector2(0,57),14,BLACK)
 		lozenge(p-Vector2(0,57),11,LINE)
 		lozenge(p-Vector2(0,57),7,GOLD)
-		label("生命  86 / 86" if i<0 else "法力  34 / 34",p-Vector2(0,86),17,Color("e5dac4"))
+		label("生命  %d / 86"%game.combat.hp if i<0 else "法力  34 / 34",p-Vector2(0,86),17,Color("e5dac4"))
 	lozenge(b+Vector2(0,-8),13,LINE)
 	lozenge(b+Vector2(0,-8),8,GLOW)
-	label("灰 烬 渡 口",b+Vector2(-96,23),24,GOLD)
+	label("灰 烬 渡 口" if game.pos.y<24. else "枯 骨 荒 原",b+Vector2(-96,23),24,GOLD)
 	metal(b+Vector2(30,9),b+Vector2(30,39),1.6)
 	label("奔 跑" if game.running else "行 走",button()+Vector2(-8,5),20,GLOW)
 	for i in [-1,1]: lozenge(button()+Vector2(57*i-8,5),5,LINE)
@@ -157,8 +190,62 @@ func _draw():
 		circle(j+game.analog*56,29,Color("957a5577"))
 		ring(j+game.analog*56,29,Color("e1cc97ac"),2)
 	if mobile:
-		var a=Vector2(size.x-124-inset.x,stick().y)
-		circle(a,56,Color("181411b0"))
-		ring(a,56,LINE,3)
-		ring(a,50,GOLD)
-		label("奔跑" if game.running else "行走",a,23,GLOW)
+		var a=run_pad()
+		circle(a,43,Color("181411c0"))
+		ring(a,43,LINE,3)
+		ring(a,39,GOLD)
+		label("奔跑" if game.running else "行走",a,21,GLOW)
+		a=attack_pad()
+		circle(a,72,Color("130f0be0"))
+		circle(a,62,Color("732413dd") if strike_id!=-1 else Color("3e1c16c9"))
+		ring(a,72,LINE,4)
+		ring(a,66,GOLD,2)
+		ring(a,61,LINE,1)
+		if game.combat.swing>=0.:
+			draw_arc(a,70,-PI/2,-PI/2+TAU*game.combat.swing/game.combat.PERIOD,56,GLOW,4,true)
+		draw_set_transform(a+Vector2(0,-16),.64)
+		draw_colored_polygon([Vector2(0,-35),Vector2(7,-20),Vector2(5,12),Vector2(-5,12),Vector2(-7,-20)],GLOW)
+		draw_colored_polygon([Vector2(0,-35),Vector2(7,-20),Vector2(5,12),Vector2(0,12)],Color("b29a76"))
+		metal(Vector2(-15,11),Vector2(15,11),4)
+		metal(Vector2(0,13),Vector2(0,27),4)
+		lozenge(Vector2(0,30),5,GOLD)
+		draw_set_transform(Vector2.ZERO)
+		label("攻击",a+Vector2(0,32),22,GLOW)
+
+func guide_visible():
+	return game.pos.y<23. and not game.combat.focus and not game.combat.hover
+
+func combat_ui():
+	var fight=game.combat
+	gems[0].material.set_shader_parameter("fill",float(fight.hp)/fight.LIFE)
+	if not mobile: fight.hover=fight.pick(cursor)
+	var top=guide()
+	var enemy=fight.focus if fight.focus else fight.hover
+	if fight.hp<=0:
+		label("倒下了   ·   正在返回村庄",top,25,GLOW)
+	elif enemy and enemy.hp>0:
+		bar(top-Vector2(169,28),338,58,Color("110d0ce8"))
+		label("灰 烬 猎 犬     %d / %d" % [enemy.hp,enemy.LIFE],top-Vector2(0,9),20,GLOW)
+		bar(top+Vector2(-154,11),308,10,LINE)
+		bar(top+Vector2(-152,13),304,6,BLACK)
+		bar(top+Vector2(-152,13),304.*enemy.hp/enemy.LIFE,6,Color("e43825"))
+	elif guide_visible():
+		bar(top-Vector2(107,23),214,46,Color("130f0cb5"))
+		for i in [-1,1]:
+			metal(top+Vector2(-105,i*22),top+Vector2(105,i*22),1)
+			lozenge(top+Vector2(105*i,0),7,GOLD)
+		label("前往南门   %d m" % ceili(game.pos.distance_to(Vector2(0,24))),top,21,GLOW)
+	for h in fight.pack:
+		if h.hp<=0 or (not h.engaged and h!=enemy and h.hp==h.LIFE): continue
+		var loc=game.cam.unproject_position(h.position+Vector3.UP*1.95)
+		bar(loc-Vector2(33,5),66,10,BLACK)
+		bar(loc-Vector2(31,3),62.*h.hp/h.LIFE,6,Color("db3a20"))
+	for row in fight.bursts:
+		var t=row[2]
+		var p=game.cam.unproject_position(Vector3(row[0].x,1.08,row[0].y))
+		var col=Color("ff694b") if row[3] else GLOW
+		if t<.2:
+			for k in 9:
+				var d=Vector2.RIGHT.rotated(k*2.4)
+				draw_line(p+d*t*153,p+d*(t*153+10),Color(col,1.-t*5.),2,true)
+		label("-%d"%row[1],p-Vector2(-24,28+110*t),24,Color(col,1.-smoothstep(.36,.59,t)))

@@ -1,5 +1,6 @@
 shader_type canvas_item;
 uniform vec3 dye;
+uniform float fill=1.;
 void fragment(){
 	vec2 p=UV*2.-1.;
 	float r=length(p);
@@ -12,5 +13,6 @@ void fragment(){
 	base+=vec3(.28,.22,.21)*exp(-6.*length(p-vec2(.35,-.32)));
 	base+=vec3(.22,.204,.173)*smoothstep(.53,.79,-p.y)*z;
 	base+=vec3(.29,.27,.2)*smoothstep(.86,.988,r)*max(-p.y,0.);
+	if (p.y<1.-fill*2.) base=base*.105+vec3(.048,.039,.05);
 	COLOR=vec4(base,1.);
 }

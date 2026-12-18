@@ -5,11 +5,12 @@ uniform sampler2D grain : repeat_enable,filter_linear_mipmap;
 uniform sampler2D stones : repeat_enable,filter_linear_mipmap;
 uniform sampler2D soil : repeat_enable,filter_linear_mipmap;
 uniform sampler2D shadows : repeat_disable, filter_linear;
-uniform vec4 sources[18];
+uniform vec4 sources[22];
 uniform vec2 hero;
 uniform float facing;
 uniform int kind;
-uniform bool mask;
+uniform vec4 beasts[4];
+uniform float flash;
 varying vec3 point;
 varying vec3 norm;
 varying vec3 hot;
@@ -35,7 +36,7 @@ void vertex(){
 			light*=1.07;
 		}
 		if (kind==3) light *= 1.26;
-		for (int i=0;i<18;i++) {
+		for (int i=0;i<22;i++) {
 			vec3 diff=sources[i].xyz-point;
 			float d=dot(diff,diff);
 			if (d>=33.) continue;
@@ -50,11 +51,6 @@ void vertex(){
 void fragment(){
 	vec2 center=vec2(.5,.445);
 	float dist=length((SCREEN_UV-center)*vec2(VIEWPORT_SIZE.x/VIEWPORT_SIZE.y,1.));
-	float fade = smoothstep(.078,.135,dist);
-	if((mask || (kind==4 && point.y>.52 && point.z>hero.y)) && dist<.135){
-		float grain_cut = fract(52.982 * fract(dot(FRAGCOORD.xy,vec2(.06711,.00584))));
-		if(grain_cut>=fade) discard;
-	}
 	vec2 p=point.xz;
 	vec3 c;
 	vec3 light=vec3(0.);
@@ -62,6 +58,7 @@ void fragment(){
 		vec3 n=texture(grain,p*.044).rgb-.5;
 		vec2 road=p+1.38*n.xy;
 		float avenue=min(abs(road.x-road.y),abs(road.x+road.y))*.707;
+		avenue=mix(avenue,abs(p.x+.97*sin(p.y*.56)),smoothstep(6.,11.,p.y));
 		float edge=min(avenue-2.4,length(road)-5.4);
 		vec3 a=texture(soil,p*.126).rgb;
 		vec2 uv=vec2(p.x-p.y,p.x+p.y)*.067;
@@ -79,13 +76,21 @@ void fragment(){
 		vec2 delta=rel-vec2(sin(facing),cos(facing))*.4;
 		float f=length(delta);
 		c+=vec3(.108,.086,.051)*exp(-.49*f);
-		for(int i=0;i<18;i++){
+		for(int i=0;i<22;i++){
 			vec2 to=sources[i].xz-p;
 			float d2=dot(to,to);
 			float fire=sources[i].w*(.94+.07*sin(TIME*10.+float(i)))*max(0.,1.-d2/34.)/(1.+d2*.43);
 			light+=fire*vec3(1.,.392,.085);
 		}
 		c+=light*(c*1.14+.108);
+		if(p.y>23.) {
+			for(int i=0;i<4;i++){
+				vec2 offset=p-beasts[i].xy;
+				float d=length(offset*vec2(1.,1.1));
+				c*=1.-beasts[i].z*.81*(1.-smoothstep(.2,.96,d));
+				c+=vec3(.87,.24,.053)*(1.-smoothstep(.014,.053,abs(d-.91)))*beasts[i].w;
+			}
+		}
 	} else {
 		vec3 t=texture(grain,(p+point.y*vec2(.38,.81))*.32).rgb-.5;
 		c=COLOR.rgb*(.986+dot(t,vec3(.42,.31,.28)));
@@ -114,11 +119,12 @@ void fragment(){
 			c*=1.+.37*t.r+.27*t.g;
 		}
 	}
+	if(kind==3 || kind==2) c+=vec3(.94,.27,.085)*flash;
 	float fog=smoothstep(.36,1.2,dist);
 	float veil=texture(grain,p*.022+vec2(TIME*.002,0.)).r;
 	c=mix(c,vec3(.244,.287,.31),fog*(.29+.34*veil));
 	c*=1.0-.68*smoothstep(.27,1.06,dist);
 	c+=vec3(.012,.016,.022)+vec3(.035,.044,.052)*smoothstep(.37,.78,veil)*smoothstep(.11,.54,dist);
-	c=mix(c,vec3(.046,.051,.059),smoothstep(23.7,29.,max(abs(p.x),abs(p.y))));
+	c=mix(c,vec3(.046,.051,.059),smoothstep(23.7,29.,max(abs(p.x),max(-p.y,p.y-22.))));
 	ALBEDO=OUTPUT_IS_SRGB ? c : pow(c,vec3(2.2));
 }

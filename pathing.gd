@@ -6,10 +6,13 @@ var zones := {}
 var obstacles := []
 
 func _init():
-	grid.region=Rect2i(-87,-87,175,175)
+	grid.region=Rect2i(-87,-87,175,264)
 	grid.cell_size=Vector2.ONE*CELL
 	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
+	for y in range(88,177):
+		for x in range(-87,88):
+			if not inside(Vector2(x,y)*CELL): grid.set_point_solid(Vector2i(x,y))
 	for row in JSON.parse_string(FileAccess.get_file_as_string("res://art/walls.json")):
 		var center=Vector2(row[0],-row[1])
 		var half=Vector2(row[2],row[3])*.5+Vector2.ONE*.32
@@ -27,8 +30,13 @@ func _init():
 					if not zones.has(cell): zones[cell]=[]
 					zones[cell].append(obstacles.size()-1)
 
+func inside(p:Vector2) -> bool:
+	if p.y<=LIMIT: return abs(p.x)<=LIMIT and p.y>=-LIMIT
+	if p.y<25.75: return abs(p.x)<=2.74
+	return abs(p.x)<=11.75 and p.y<=44.
+
 func open(p:Vector2) -> bool:
-	if maxf(abs(p.x),abs(p.y))>LIMIT: return false
+	if not inside(p): return false
 	for id in zones.get(Vector2i((p/CELL).round()),[]):
 		var wall=obstacles[id]
 		var d:Vector2 = (wall[0]*p).abs()-wall[1]
@@ -59,7 +67,11 @@ func nearest(p:Vector2) -> Vector2i:
 	return c
 
 func path(p:Vector2,end:Vector2) -> PackedVector2Array:
-	var goal=end.clampf(-21.74,21.74)
+	var goal=end.clamp(Vector2(-21.74,-21.74),Vector2(21.74,44.))
+	if goal.y>LIMIT:
+		if goal.y<25.75 and absf(goal.x)>2.74:
+			goal.y=21.74 if p.y<23. else 25.75
+		if goal.y>=25.75: goal.x=clampf(goal.x,-11.75,11.75)
 	if clear(p,goal): return PackedVector2Array([goal])
 	var nodes=grid.get_point_path(nearest(p),nearest(goal))
 	var result=PackedVector2Array()

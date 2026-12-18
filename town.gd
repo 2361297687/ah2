@@ -14,16 +14,15 @@ var pointer := Vector2.ZERO
 var pressed := false
 var holding := 0.
 var surfaces := []
-var occluders := []
+var combat = preload("res://combat.gd").new()
 var fires := PackedVector4Array()
 var sparks := []
 var elapsed := 0.
 
-func material(kind:int,cut=false) -> ShaderMaterial:
+func material(kind:int) -> ShaderMaterial:
 	var m=ShaderMaterial.new()
 	m.shader=preload("res://art/material.gdshader")
 	m.set_shader_parameter("kind",kind)
-	m.set_shader_parameter("mask",cut)
 	m.set_shader_parameter("grain",preload("res://art/grain.png"))
 	m.set_shader_parameter("soil",preload("res://art/earth.png"))
 	m.set_shader_parameter("stones",preload("res://art/paving.png"))
@@ -46,20 +45,15 @@ func _ready():
 	ground.material_override=material(0)
 	add_child(ground)
 	var stone=material(1)
-	material(1,true)
 	var town=preload("res://art/town.glb").instantiate()
 	add_child(town)
 	for obj in town.find_children("*","MeshInstance3D"):
 		obj.material_override=stone
-		if obj.name=="Outskirts":
-			obj.material_override=material(4)
-		elif obj.name!="Heath":
-			var bb:AABB=obj.transform*obj.get_aabb()
-			occluders.append([obj,bb.get_center(),bb.size])
 	add_child(actor)
 	var mail=material(2)
 	for part in actor.find_children("*","MeshInstance3D",true,false):
 		part.material_override=mail
+	combat.setup(self,mail)
 	var layer=CanvasLayer.new()
 	add_child(layer)
 	hud.game=self
@@ -104,11 +98,6 @@ func set_view():
 	cam.position=actor.position+cam.basis.z*38.-cam.basis.y*.167
 	surfaces[0].set_shader_parameter("hero",pos)
 	surfaces[0].set_shader_parameter("facing",actor.rotation.y)
-	for ob in occluders:
-		var offset:Vector3=ob[1]-actor.position
-		var extent:Vector3=ob[2]
-		var over=offset.z>0 and offset.z<extent.y*1.74+extent.z*.5 and abs(offset.x)<extent.x*.5+.43
-		ob[0].material_override=surfaces[2 if over else 1]
 
 func target(px:Vector2) -> Vector2:
 	var a=cam.project_ray_origin(px)
@@ -117,10 +106,16 @@ func target(px:Vector2) -> Vector2:
 	return Vector2(v.x,v.z)
 
 func start_click(px:Vector2):
+	if combat.click(px): return
+	go_to(target(px))
 	pressed=true
 	pointer=px
-	holding=0
-	route=nav.path(pos,target(px))
+
+func go_to(destination:Vector2):
+	combat.cancel()
+	pressed=false
+	holding=0.
+	route=nav.path(pos,destination)
 
 func release_click():
 	if holding>=.17: route.clear()
@@ -131,7 +126,10 @@ func step(dt:float):
 	var dir=analog
 	if dir.is_zero_approx():
 		dir=Vector2(int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),int(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-int(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))).normalized()
-	if not dir.is_zero_approx():
+	var locked=combat.tick(dt,dir)
+	if locked or (combat.focus and (combat.held or combat.queued)):
+		dir=Vector2.ZERO
+	elif not dir.is_zero_approx():
 		route.clear()
 		dir.y*=2.
 		dir=dir.normalized()
@@ -159,7 +157,7 @@ func step(dt:float):
 					best=weight
 					next=candidate
 			if best>0: pos=next
-	elif not route.is_empty():
+	elif not locked and not route.is_empty():
 		var p=pos.move_toward(route[0],dist)
 		if nav.open(p): pos=p
 		else: route.clear()
@@ -168,12 +166,14 @@ func step(dt:float):
 	if move.length()>.0001:
 		actor.rotation.y=rotate_toward(actor.rotation.y,atan2(move.x,move.y),dt*deg_to_rad(1440))
 	actor.animate(move.length(),dt)
+	combat.pose()
 	set_view()
 
 func _process(dt):
 	var duration=minf(dt,.15)
 	var n=maxi(1,ceili(duration*60.))
 	for i in n: step(duration/n)
+	combat.render()
 	elapsed+=dt
 	for spark in sparks:
 		var i=spark[2]
