@@ -53,7 +53,8 @@ void vertex(){
 		float h=smoothstep(-.2,1.3,point.y);
 		light *= .63+.37*h;
 		if (kind==2){
-			light*=1.07;
+			// Soft fill keeps the eyes and purple fringe readable in the overhead view.
+			light=vec3(.58,.56,.61)+.46*light;
 		}
 		if (kind==3) light *= 1.26;
 		for (int i=0;i<22;i++) {
@@ -63,8 +64,12 @@ void vertex(){
 			float glow=(1.-d/33.)/(1.+d*.38);
 			hot += vec3(1.,.43,.105)*glow*sources[i].w*(.94+.08*sin(TIME*9.+float(i)))*(.26+max(0.,dot(norm,normalize(diff))));
 		}
-		COLOR.rgb= c*(light+hot*2.5)+vec3(.08,.088,.1)*rim*sky;
-		if(c.r>.96 && c.g>.25) COLOR.rgb=c*1.45;
+		if(kind==2){
+			COLOR.rgb=c*(light+hot*.64)+vec3(.072,.065,.106)*rim*sky;
+		} else {
+			COLOR.rgb=c*(light+hot*2.5)+vec3(.08,.088,.1)*rim*sky;
+			if(c.r>.96 && c.g>.25) COLOR.rgb=c*1.45;
+		}
 	}
 }
 

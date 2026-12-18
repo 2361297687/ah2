@@ -1,10 +1,16 @@
 # 灰烬渡口
 
-[在线试玩](https://2361297687.github.io/ah2/?v=6) · [技术基线与镜头校准](docs/architecture.md) · [Web 压缩包](releases/Web.zip)
+[在线试玩](https://2361297687.github.io/ah2/?v=7) · [技术基线与镜头校准](docs/architecture.md) · [Web 压缩包](releases/Web.zip)
 
 ![灰烬渡口移动场景](docs/ashfall.png)
 
-原创暗黑奇幻城镇与近战 Demo，使用 Godot 4.7.2 和 Blender 4.3.2。沿用第三版房屋和角色的画质参数。房屋、屋顶和城墙保持不透明，角色会被前景自然遮挡。
+原创暗黑奇幻城镇与近战 Demo，使用 Godot 4.7.2 和 Blender 4.3.2。沿用原有房屋和地面的画质参数。房屋、屋顶和城墙保持不透明，角色会被前景自然遮挡。
+
+## 第七版角色
+
+紫发角色穿深紫色束带短裤，赤脚徒手战斗。下面是同一机位下的近景对比，左侧为第六版，右侧为当前角色。两者待机身高约 1.867 米，正面宽度约 0.797 米。游戏中的固定视角和移动速度保持不变。
+
+![新旧角色等比例对比](docs/scale.png)
 
 ## 去村外试拳
 
@@ -60,6 +66,7 @@
 godot --headless --import
 godot --headless --script tests/smoke.gd --quit-after 10
 godot --headless --script tests/combat.gd --quit-after 10
+godot --headless --script tests/fighter.gd --quit-after 10
 godot --headless --script tests/duel.gd --quit-after 10
 godot --headless --script tests/banners.gd --quit-after 10
 sha256sum -c docs/quality-v3.sha256
