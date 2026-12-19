@@ -21,13 +21,13 @@ func _initialize():
 			cloth+=1
 			if t<.001: top+=1
 			if t>.999: hem+=1
-			if obj.name.begins_with("Shrine"):
+			if obj.name.begins_with("Spring"):
 				# As in the shader, the strongest inward wave is 0.03*t.
-				# Transform feedback to the pedestal frame (front is local +Z).
+				# Transform feedback to the fountain frame (front is local +Z).
 				var p=Vector3(vertices[i]).rotated(Vector3.UP,.52)-Vector3(6.64,0,-1.77).rotated(Vector3.UP,.52)
-				clearance=minf(clearance,p.z-.03*t-1.014)
-				height=minf(height,p.y-.028*t*t-1.272)
-				if t<.001: assert(absf(p.y-2.524)<.006)
+				clearance=minf(clearance,p.z-.03*t-1.65)
+				height=minf(height,p.y-.028*t*t)
+				if t<.001: assert(absf(p.y-1.26)<.006)
 		if cloth==0: continue
 		var triangles=0
 		for index in arrays[Mesh.ARRAY_INDEX]:
@@ -35,9 +35,9 @@ func _initialize():
 			if uv[index].x>3.5: freestanding+=1
 		assert(triangles%(19*6*6)==0 and top>=20 and hem>=20)
 		count+=triangles/(19*6*6)
-	print("Banners ",count,", free ",freestanding/(19*6*6),", stone clearance ",clearance,", ledge clearance ",height)
+	print("Banners ",count,", free ",freestanding/(19*6*6),", basin clearance ",clearance,", ground clearance ",height)
 	assert(count==19 and freestanding==5*19*6*6)
-	assert(clearance>.14 and height>.045 and height<.2)
+	assert(clearance>.14 and height>.47 and height<.6)
 	town.free()
 	print("PASS: banner topology, pinned edge and maximum gust clearance")
 	quit()

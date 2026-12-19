@@ -32,6 +32,7 @@ func material(kind:int) -> ShaderMaterial:
 	m.set_shader_parameter("soil",preload("res://art/earth.png"))
 	m.set_shader_parameter("stones",preload("res://art/paving.png"))
 	m.set_shader_parameter("shadows",preload("res://art/shade.png"))
+	m.set_shader_parameter("horizon",preload("res://art/horizon.png"))
 	m.set_shader_parameter("sources",fires)
 	surfaces.append(m)
 	return m
@@ -46,7 +47,7 @@ func _ready():
 	setup_lights()
 	var ground=MeshInstance3D.new()
 	ground.mesh=PlaneMesh.new()
-	ground.mesh.size=Vector2(120,120)
+	ground.mesh.size=Vector2(200,200)
 	ground.material_override=material(0)
 	add_child(ground)
 	var stone=material(1)
@@ -122,6 +123,7 @@ func set_view():
 	var lift := lerpf(-.167,.795,framing)
 	cam.position=actor.position+cam.basis.z*38.+cam.basis.y*lift
 	surfaces[0].set_shader_parameter("hero",pos)
+	surfaces[1].set_shader_parameter("hero",pos)
 	combat.fighter_material.set_shader_parameter("hero",pos)
 	surfaces[0].set_shader_parameter("facing",actor.rotation.y)
 

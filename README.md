@@ -1,10 +1,18 @@
 # 灰烬渡口
 
-[在线试玩](https://2361297687.github.io/ah2/?v=13) · [技术基线与镜头校准](docs/architecture.md)
+[在线试玩](https://2361297687.github.io/ah2/?v=14) · [技术基线与镜头校准](docs/architecture.md)
 
 [八方向面部近景](docs/profile.png) · [全身转面与步态](docs/stride.png) · [角色实机近景](docs/fighter.png) · [网页版压缩包](releases/Web.zip)
 
-原创暗黑奇幻城镇与近战 Demo，使用 Godot 4.7.2 和 Blender 4.3.2。沿用原有房屋和地面的画质参数。房屋、屋顶和城墙保持不透明，角色会被前景自然遮挡。
+## 第十四版 · 湖畔蘑菇村
+
+从广场向北，沿石路穿过睡莲池上的木桥，走到岸边能看到湖水、青山和远处的村落。往南穿过双色蘑菇塔，就能在草地上与猎犬交手。
+
+![蘑菇村广场与石路](docs/ashfall.png)
+
+![村北湖岸与远山](docs/north.png)
+
+场景用 Blender 4.3.2 建模，在 Godot 4.7.2 中实时渲染。保留固定 30° 斜俯视镜头、滚轮缩放和原有触控操作。11 栋房屋共用三种模型，房屋和屋顶仍会自然遮挡角色。木材、石材、树皮和金属沿用原来的材质参数，贴图、日光、雾色和静态阴影已更新。
 
 ## 第十三版 · 侧脸、站姿与步态
 
@@ -29,8 +37,6 @@
 ![从上到下依次为站立转面、行走和奔跑关键帧](docs/stride.png)
 
 上排是六个朝向的站姿。中排是行走时的一个完整周期。下排是奔跑时从一脚落地、屈膝承重、蹬地到下一脚即将落地的半个周期。连续攻击会交替打出上步直拳和后手重拳。受击会后仰、闭眼并打断当前动作。
-
-![广场默认视距](docs/ashfall.png)
 
 ## 去村外试拳
 
@@ -57,23 +63,15 @@
 
 本版只开放拳击和扑咬。施法计时和受击取消已接入，暂时没有可用技能。法力为占位值，未接入装备、掉落、对话与建筑室内。
 
-## 广场与城防
+## 村内细节
 
-第五版细化了广场的守卫雕像、树木、橡木桶和城墙。旗面固定在横杆上，旗身和下摆随风摆动。纹章直接绘制在布面上。下图使用引擎近景机位检查细节。
-
-| 广场雕像 | 树皮、枝叶和盘根 |
+| 蘑菇喷泉 | 白桦与睡莲池 |
 | --- | --- |
-| ![持剑守卫和短旗](docs/shrine.png) | ![道路旁的树](docs/oak.png) |
-| **木桶和路旗** | **南门与城墙** |
-| ![橡木桶](docs/barrels.png) | ![南门外侧](docs/wall.png) |
-
-## 建筑
-
-广场两侧的旅店和礼拜堂分别使用挑窗和圆形花窗，沿路还可以看到红瓦行会馆。游戏使用固定角度的正交镜头，鼠标滚轮可调节视野大小。
-
-| 旅店 | 礼拜堂 |
-| --- | --- |
-| ![旅店](docs/inn.png) | ![礼拜堂](docs/chapel.png) |
+| ![水池、喷泉与短旗](docs/shrine.png) | ![白桦、木桥与池塘](docs/oak.png) |
+| **南瓜车和路旗** | **南门和草顶石岸** |
+| ![木桶、南瓜车与路旗](docs/barrels.png) | ![南门蘑菇塔](docs/wall.png) |
+| **橙顶小屋** | **金顶阁楼** |
+| ![斑点菌盖、烟囱与花窗](docs/inn.png) | ![金黄色屋顶与双层阁楼](docs/chapel.png) |
 
 ## 运行
 
@@ -87,7 +85,7 @@ godot --headless --script tests/fighter.gd --quit-after 10
 godot --headless --script tests/zoom.gd --quit-after 10
 godot --headless --script tests/duel.gd --quit-after 10
 godot --headless --script tests/banners.gd --quit-after 10
-sha256sum -c docs/quality-v3.sha256
+sha256sum -c docs/quality-v14.sha256
 godot
 ```
 
@@ -106,5 +104,6 @@ godot --headless --export-debug Android
 
 - `source/hero/` 保存角色的 Blender 建模和动作源码。使用 Python 3.13、bpy 5.1.0 和 NumPy 2.3.3 运行 `python source/hero/bake.py` 可重建 `art/fighter.bin`。Godot 运行时直接读取该文件。
 - `source/Ashfall.blend` 包含城镇、猎犬和当前角色的可编辑静态网格。修改角色后先运行上一步，再重建此场景。
-- 在项目根目录执行 `blender -b -t 4 -P source/model.py` 重建网格、碰撞、火源与 blend 文件。会覆盖相应资源，手工修改请先另存。之后用安装了 NumPy、SciPy 和 Pillow 的 Python 运行 `python source/surface.py` 更新贴图。
+- `source/village.py` 定义村庄、湖岸和野外的模型及布局。在项目根目录执行 `blender -b -t 4 --python-exit-code 2 -P source/model.py -- --map-only` 重建村庄、碰撞、光源与 Blender 场景。去掉 `-- --map-only` 会同时重建猎犬。脚本会覆盖对应资源。
+- 使用安装了 NumPy、SciPy 和 Pillow 的 Python 运行 `python source/surface.py` 生成地面、远景和静态遮蔽贴图。仅修改建筑布局时，执行 `python source/surface.py --shade` 可单独更新遮蔽贴图。
 - 增加中文界面文字后用 fontTools 和 Debian fonts-noto-cjk 执行 `sh source/font.sh`。字体采用 Noto Serif CJK SC Bold 子集。授权见 docs/Noto-LICENSE.txt、docs/Godot-LICENSE.txt 和 https://godotengine.org/license/ 。

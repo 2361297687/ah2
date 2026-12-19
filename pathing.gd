@@ -17,7 +17,8 @@ func _init():
 		var center=Vector2(row[0],-row[1])
 		var half=Vector2(row[2],row[3])*.5+Vector2.ONE*.32
 		var local=Transform2D(-row[4],center).affine_inverse()
-		obstacles.append([local,half])
+		var bounds=AABB(Vector3(-half.x,-half.y,-1.),Vector3(half.x*2.,half.y*2.,2.))
+		obstacles.append([local,half,bounds])
 		var span=ceili((half.length()+.25)/CELL)
 		for a in range(-span,span+1):
 			for b in range(-span,span+1):
@@ -44,9 +45,18 @@ func open(p:Vector2) -> bool:
 	return true
 
 func clear(a:Vector2,b:Vector2) -> bool:
-	var n=maxi(1,ceili(a.distance_to(b)/.092))
-	for i in range(1,n+1):
-		if not open(a.lerp(b,float(i)/n)): return false
+	# Fixed-distance samples can miss the corner of a planter or a bridge post.
+	# Test each segment in the same local box used by open(), including rotation.
+	if not inside(a) or not inside(b): return false
+	if maxf(a.y,b.y)>LIMIT and minf(a.y,b.y)<25.75:
+		for y in [LIMIT,25.75]:
+			if (a.y-y)*(b.y-y)<=0. and a.y!=b.y:
+				if absf(lerpf(a.x,b.x,(y-a.y)/(b.y-a.y)))>2.74: return false
+	for wall in obstacles:
+		var u: Vector2=wall[0]*a
+		var v: Vector2=wall[0]*b
+		var box: AABB=wall[2]
+		if box.intersects_segment(Vector3(u.x,u.y,0.),Vector3(v.x,v.y,0.))!=null: return false
 	return true
 
 func nearest(p:Vector2) -> Vector2i:

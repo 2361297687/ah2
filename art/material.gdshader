@@ -5,6 +5,7 @@ uniform sampler2D grain : repeat_enable,filter_linear_mipmap;
 uniform sampler2D stones : repeat_enable,filter_linear_mipmap;
 uniform sampler2D soil : repeat_enable,filter_linear_mipmap;
 uniform sampler2D shadows : repeat_disable, filter_linear;
+uniform sampler2D horizon : repeat_enable,filter_linear;
 uniform vec4 sources[22];
 uniform vec2 hero;
 uniform float facing;
@@ -54,6 +55,17 @@ void vertex(){
 		float h=smoothstep(-.2,1.3,point.y);
 		light *= .63+.37*h;
 		if (kind==3) light *= 1.26;
+		if(kind==1){
+			// Broad sky fill and a warm key light for the painted daylight palette.
+			light=vec3(.463,.412,.419)+vec3(.245,.288,.31)*sky+
+				vec3(.466,.455,.347)*direct;
+			light*=.79+.21*h;
+			// Bright planes on top, cooler contact colour on the shaded side.
+			light+=vec3(.072,.069,.003)*smoothstep(.72,1.,direct);
+			if(c.g>c.r*1.07 && c.g>c.b*1.1) {
+				light+=vec3(.07,.081,.011)*sky;
+			}
+		}
 		for (int i=0;i<22;i++) {
 			vec3 diff=sources[i].xyz-point;
 			float d=dot(diff,diff);
@@ -62,8 +74,23 @@ void vertex(){
 			hot += vec3(1.,.43,.105)*glow*sources[i].w*(.94+.08*sin(TIME*9.+float(i)))*(.26+max(0.,dot(norm,normalize(diff))));
 		}
 		COLOR.rgb=c*(light+hot*2.5)+vec3(.08,.088,.1)*rim*sky;
-		if(c.r>.96 && c.g>.25) COLOR.rgb=c*1.45;
+		if(kind==3 && c.r>.96 && c.g>.25) COLOR.rgb=c*1.45;
 	}
+}
+
+// Distances are in world metres and remain fixed as the camera zooms.
+float pool_distance(vec2 p) {
+	vec2 q=vec2(max(0.,abs(p.x)-4.47),p.y+10.94);
+	return length(q)-1.40;
+}
+vec3 water(vec2 p,float bank) {
+	vec2 w=vec2(p.x*.58,p.y);
+	float ripple=texture(grain,w*.19+vec2(.019,.014)*TIME).r-.5;
+	float line=sin(w.y*15.+TIME*1.5+ripple*6.9+1.6*sin(w.x*3.+TIME*.6));
+	float glint=smoothstep(.929,1.,line)*smoothstep(.008,.134,ripple);
+	vec3 base=mix(vec3(.075,.602,.91),vec3(.22,.84,.865),.9*exp(-.47*bank));
+	float shore=1.-smoothstep(.038,.129,abs(bank-.215+.46*ripple));
+	return base+vec3(.23,.106,.051)*ripple+vec3(.69,.84,.93)*(.53*glint+.61*shore);
 }
 
 void fragment(){
@@ -76,24 +103,58 @@ void fragment(){
 		vec3 n=texture(grain,p*.044).rgb-.5;
 		vec2 road=p+1.38*n.xy;
 		float avenue=min(abs(road.x-road.y),abs(road.x+road.y))*.707;
-		avenue=mix(avenue,abs(p.x+.97*sin(p.y*.56)),smoothstep(6.,11.,p.y));
-		float edge=min(avenue-2.4,length(road)-5.4);
+		// Keep the southern path connected as it bends away from the plaza.
+		float south=abs(p.x+.67*sin(p.y*.56));
+		avenue=min(avenue+smoothstep(8.,14.,p.y)*4.,south+max(0.,-p.y));
+		avenue=max(avenue,max(abs(p.x),-p.y)-18.);
+		float edge=min(avenue-1.69,length(road)-4.01);
+		edge=min(edge,max(abs(p.x+.16*sin(.87*p.y))-1.27,p.y+1.));
+		edge=max(edge,p.y-33.72+.106*p.x*p.x+5.1*n.x);
 		vec3 a=texture(soil,p*.126).rgb;
 		vec2 uv=vec2(p.x-p.y,p.x+p.y)*.067;
 		vec3 b=texture(stones,uv).rgb;
-		float erosion=smoothstep(-1.75,.25,edge+(n.x+n.y)*1.16+a.r*2.);
+		float erosion=smoothstep(-.3,.32,edge+1.21*(n.x+n.y)+(a.r-.5)*1.32);
 		c=mix(b,a,erosion);
+		// A tiled sun and petals set into the centre of the square.
+		float radius=length(p);
+		if(radius<3.88){
+			float angle=atan(p.y,p.x+.0001);
+			float petal=1.88+.46*cos(8.*angle);
+			float inlay=min(abs(radius-3.55)-.14,abs(radius-2.92)-.045);
+			inlay=min(inlay,min(abs(radius-petal)-.063,abs(radius-1.)-.075));
+			float line=1.-smoothstep(.0,.05,inlay);
+			vec3 border=mix(vec3(.91,.65,.29),vec3(.37,.71,.66),step(3.2,radius));
+			c=mix(c,b*border*1.18,line*.89);
+			c*=1.-.164*(1.-smoothstep(.0,.048,abs(inlay-.022)));
+		}
 		float ao=texture(shadows,p/80.+.5).r;
-		c*=ao*(.89+n.x*.41+n.z*.4)*vec3(.94,1.,1.06);
+		c*=ao*(1.+n.x*.41+n.z*.4)*vec3(.99,1.,1.02);
+		float outer=max(abs(p.x)-23.43,abs(p.y)-23.65);
+		outer=min(outer,max(abs(p.x)-12.67,max(p.y-44.72,23.-p.y)));
+		// Islands support the outlying orchard and the house beyond the gate.
+		vec2 island=p-vec2(16.94,29.1);
+		outer=min(outer,length(island)-5.25);
+		outer=min(outer,max(abs(p.x)-26.,abs(p.y)-22.));
+		outer=min(outer,max(abs(p.x)-13.57,max(p.y-44.62,26.-p.y)));
+		float bank=max(outer+.31*sin(p.y*.79)+n.r,-pool_distance(p));
+		if(bank>0.){
+			c=water(p,bank);
+			if(p.y< -26.){
+				float coast=-p.y-26.75;
+				vec2 sky_uv=vec2(p.x/58.+.5,clamp(1.-coast*.091,.005,.996));
+				vec3 vista=mix(vec3(.091,.622,.976),texture(horizon,sky_uv).rgb,smoothstep(.016,.104,sky_uv.y));
+				c=mix(c,vista,smoothstep(-.14,.11,coast+.21*sin(p.x*1.33)));
+			}
+		}
 		vec2 rel=p-hero;
 		float reach=length(rel);
-		c*=1.+.22*exp(-.34*reach);
+		c*=1.+.045*exp(-.34*reach);
 		vec2 v=rel-vec2(.4,-.276);
 		float d=length(vec2(dot(v,vec2(.82,-.57))*.55,dot(v,vec2(.57,.82))*1.65));
 		c*=.33+.67*smoothstep(.12,.52,min(d,reach));
 		vec2 delta=rel-vec2(sin(facing),cos(facing))*.4;
 		float f=length(delta);
-		c+=vec3(.108,.086,.051)*exp(-.49*f);
+		c+=vec3(.025,.021,.012)*exp(-.49*f);
 		for(int i=0;i<22;i++){
 			vec2 to=sources[i].xz-p;
 			float d2=dot(to,to);
@@ -161,23 +222,26 @@ void fragment(){
 			float gild=1.-smoothstep(-a,a,min(seam,stamp));
 			float folds=.77+.24*cos(x*16.+v*2.5+.38*sin(TIME*4.6-v*6.));
 			float value=clamp(COLOR.r*1.31+.51,.68,1.8);
-			vec3 silk=mix(vec3(.58,.044,.088),vec3(1.,.715,.303),gild);
+			vec3 silk=mix(vec3(.048,.501,.548),vec3(1.,.834,.347),gild);
 			c=silk*value*folds*(1.+.21*t.r+.125*t.b);
 		}
 	}
+	if(kind==1 && abs(p.x)<1.61 && abs(p.y+10.94)<2.3 && point.y<.03){
+		// The bridge deck sits just above the water plane.
+		vec2 delta=(p-hero)*vec2(1.25,1.85);
+		c*=.39+.61*smoothstep(.12,.716,length(delta));
+	}
 	if(kind==3) c+=vec3(.94,.27,.085)*flash;
-	float fog=smoothstep(.36,1.2,dist);
-	float veil=texture(grain,p*.022+vec2(TIME*.002,0.)).r;
-	c=mix(c,vec3(.244,.287,.31),fog*(.29+.34*veil));
-	c*=1.0-.68*smoothstep(.27,1.06,dist);
-	c+=vec3(.012,.016,.022)+vec3(.035,.044,.052)*smoothstep(.37,.78,veil)*smoothstep(.11,.54,dist);
-	c=mix(c,vec3(.046,.051,.059),smoothstep(23.7,29.,max(abs(p.x),max(-p.y,p.y-22.))));
+	// Only distant scenery receives the daylight haze.
+	float mist=smoothstep(22.6,34.5,max(abs(p.x),max(-p.y,p.y-22.)));
+	c=mix(c,vec3(.78,.93,1.),.13*mist);
+	c*=1.-.075*smoothstep(.37,1.15,dist);
 	// Reduce contrast in the enlarged paving behind the character.
 	if((kind==0 || kind==1) && detail>0.){
 		vec2 rel=p-hero;
 		float contact=exp(-dot(rel*vec2(3.4,5.4),rel*vec2(3.4,5.4)));
 		float floor_fade=1.-smoothstep(.10,.52,point.y);
-		c=mix(c,vec3(.129,.169,.224)*(1.-.7*contact),detail*.93*floor_fade);
+		c=mix(c,vec3(.537,.741,.632)*(1.-.7*contact),detail*.93*floor_fade);
 	}
 	ALBEDO=OUTPUT_IS_SRGB ? c : pow(c,vec3(2.2));
 }
