@@ -9,11 +9,17 @@ colors = []
 for j in range(41):
     for i in range(113):
         a = tau * i / 112
-        b = 0.002 + (1.742 + 1.179 * smooth((0.57 - cos(a)) / 1.33)) * j / 40
+        temples = 0.115 * smooth((0.94 - cos(a)) / 0.39) + 0.052 * exp(-((cos(a) / 0.25) ** 2))
+        temples += 0.072 * exp(-(((a - 0.80) / 0.23) ** 2))
+        b = 0.002 + (1.727 + temples + 0.967 * smooth((0.57 - cos(a)) / 1.33)) * j / 40
         cut = 1 - 0.24 * exp(-((abs(cos(a)) / 0.24) ** 2) - ((b - 2.16) / 0.31) ** 2)
-        pts.append(
-            (cut * 209 * sin(b) * sin(a), 10 - 192 * sin(b) * cos(a), (215 + 9 * smooth(b - 1.5)) * cos(b))
-        )
+        # Let the individual points break the silhouette below the nape.
+        taper = 1 - 0.094 * smooth((b - 2.15) / 0.56)
+        # Restore the two soft peaks either side of the parting.
+        x = cut * 209 * sin(b) * sin(a) * taper
+        y = 10 - 196 * sin(b) * cos(a) * taper
+        crown = 9.6 * exp(-(((abs(x) - 49) / 44) ** 2) - ((y + 8) / 100) ** 2) * smooth((0.87 - b) / 0.32)
+        pts.append((x, y, (215 + crown - 3 * smooth((b - 2.25) / 0.45)) * cos(b)))
         # Shading on the underlayer, visible in profile while turning.
         comb = a + 0.18 * sin(1.6 * b)
         strand = 0.84 + 0.095 * cos(14 * comb) + 0.047 * cos(37 * comb) + 0.036 * cos(53 * comb)
@@ -39,7 +45,10 @@ def blade(a, left, right, tip, hue, ridge, back=False):
             d = sqrt(max(16.0, 219**2 - x * x - z * z)) * 1.0
             d += length * (ridge + 26 * ridge_curve - 30) + ridge * 0.31
             d += 0.42 * cos(40 * u + t)
-            z += 13 * smooth((z - 147) / 63) * sin(pi * t) ** 0.45
+            # Tuck the root edges under the crown in side view.
+            top = smooth((z - 143) / 53)
+            z += top * (16 * sin(pi * t) ** 0.45 - 11 * (1 - ridge_curve) ** 2)
+            d *= 1 - top * 0.14 * (1 - ridge_curve)
             if r > 215:
                 d *= 1 - 0.75 * smooth((r - 215) / 15)
             if back:
@@ -79,7 +88,7 @@ for start, l, r, end, h in [
     ((453, 74), (382, -5, 240, 101), (346, 93, 302, 168), (212, 240), 1),
     ((422, 62), (265, 50, 196, 232), (260, 120, 247, 280), (243, 326), 4),
     ((408, 79), (222, 106, 244, 298), (287, 133, 265, 347), (309, 408), 7),
-    ((498, 82), (617, 158, 590, 363), (717, 202, 612, 339), (638, 373), 3),
+    ((498, 82), (617, 158, 586, 334), (717, 202, 624, 306), (625, 337), 3),
     ((498, 68), (545, 177, 615, 300), (674, 171, 668, 311), (574, 405), 7),
     ((451, 74), (243, 43, 204, 277), (323, 74, 277, 237), (303, 344), 12),
     ((448, 74), (563, 66, 561, 333), (531, -6, 637, 155), (674, 311), 18),
@@ -126,7 +135,7 @@ for side in (-1, 1):
                 r = 200 + 24 * crest + 22 * t**5
                 x = side * r * sin(b) * sin(h)
                 y = 9 - r * sin(b) * cos(h)
-                z = (211 + 8 * crest) * cos(b)
+                z = (211 + 8 * crest + 12 * crest * smooth((1 - b) / 0.6)) * cos(b)
                 pts.append((x, y, z))
                 grain = 0.05 * cos(19 * u + 2 * t) + 0.04 * cos(11 * u - t)
                 c = mix(rgb("a77ce7"), rgb("693aa6"), smooth(t))

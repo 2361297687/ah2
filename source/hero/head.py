@@ -1,27 +1,34 @@
 headstart = set(scene.objects)
-# Cross-sections run from the small chin to the crown. The cheek and nose
-# relief are used by both the head and the curved inlays for the eyes.
+# Registered to the front portrait. Each ring specifies the image row, half
+# width, forward pole and centre. Keeping width independent from depth lets
+# the jaw taper back to the neck without changing the front silhouette.
 profile = [
-    (470.3, 1, 4, -64),
-    (469, 15, 38, -61),
-    (466, 33, 70, -53),
-    (461, 59, 97, -45),
-    (455, 79, 115, -38),
-    (448, 94, 130, -33),
-    (440, 106, 138, -30),
-    (432, 115, 146, -27),
-    (421, 124, 152, -24),
-    (410, 130, 156, -22),
-    (399, 135, 160, -21),
-    (379, 143, 167, -17),
-    (356, 149, 174, -13),
-    (333, 154, 179, -10),
-    (303, 163, 185, -7),
-    (250, 187, 180, 0),
-    (205, 182, 165, 3),
-    (160, 155, 148, 6),
-    (111, 95, 101, 11),
-    (85, 55, 49, 13),
+    (470.3, 1, 88, 86),
+    (469, 15, 99, 82),
+    (466, 33, 109, 77),
+    (461, 59, 120, 71),
+    (455, 79, 127, 66),
+    (450, 90, 129, 60),
+    (447, 96, 130, 56),
+    (444, 101, 131, 52),
+    (441, 105, 132, 48),
+    (436, 111, 133, 42),
+    (429, 118, 134, 34),
+    (422, 124, 135, 28),
+    (417, 127, 135.6, 24),
+    (413, 129, 135.8, 22),
+    (410, 130.2, 135.7, 20),
+    (405, 132.4, 135.3, 18),
+    (399, 135, 134.6, 16),
+    (379, 143, 133.5, 12),
+    (356, 149, 136, 9),
+    (333, 154, 141, 7),
+    (303, 163, 143, 4),
+    (250, 180, 132, 0),
+    (205, 182, 130, -2),
+    (160, 155, 112, -5),
+    (111, 95, 72, -9),
+    (85, 55, 32, -11),
 ]
 for _ in range(2):
     profile = (
@@ -31,51 +38,96 @@ for _ in range(2):
     )
 
 
-def relief(x, v):
-    return (
-        6.2 * exp(-(((abs(x) - 76) / 40) ** 2) - ((v - 380) / 36) ** 2)
-        - 3.3 * exp(-(((abs(x) - 79) / 47) ** 2) - ((v - 417) / 21) ** 2)
-        - 2.6 * exp(-(((x + 2) / 11) ** 2) - ((v - 412) / 4.8) ** 2)
-        - 2 * exp(-(((x + 1) / 28) ** 2) - ((v - 437) / 14) ** 2)
+def face_depth(x, v, width, pole, center):
+    # Keep the eye sockets on a flatter plane. Round the surface only as
+    # it turns away at the temples. The two arcs share a vertical tangent.
+    u = min(1.0, abs(x) / width)
+    c = sqrt(1 - u * u)
+    plane = smooth((v - 270) / 63) * smooth((464 - v) / 72)
+    arc = 1 - 0.24 * u**2 - 0.76 * (1 - c) ** 4
+    base = center + (pole - center) * (c + plane * (arc - c))
+
+    def bump(dx, y, w, h):
+        return exp(-((dx / w) ** 2) - ((v - y) / h) ** 2)
+
+    # Socket, gently rounded eye surface and the cheek under the lower lid.
+    eye_x = abs(x) - 80
+    volume = (
+        -6.0 * bump(eye_x, 373, 55, 43)
+        + 3.4 * bump(eye_x, 375, 34, 30)
+        + 3.7 * bump(abs(x) - 72, 415, 46, 24)
     )
+    # Small bridge and tip, then a dip above the compressed lips.
+    volume += (
+        4.2 * bump(x, 399, 17, 22)
+        + 6.2 * bump(x, 411, 11, 7.6)
+        - 0.8 * bump(x, 422, 12, 6)
+        + 2.1 * bump(x, 439.5, 16, 4.6)
+        + 1.8 * bump(x, 447, 15, 3.6)
+        - 0.77 * bump(x, 443.5, 13, 1.9)
+    )
+    return base + volume * smooth(c / 0.42)
 
 
+FACE_SIDES = 192
 faceobj = lathe(
-    [(256 - v, w, d, 0, y) for v, w, d, y in profile],
+    [(256 - v, width, pole - center, 0, -center) for v, width, pole, center in profile],
     mat("Warm face", "ffddc2", 0.7, 0.05, 0.444),
-    256,
+    FACE_SIDES,
     sub=0,
 )
 for vert in faceobj.data.vertices:
+    v, width, pole, center = profile[vert.index // FACE_SIDES]
     x, y, z = vert.co / K
-    if y < -46:
-        vert.co.y += K * relief(x, 256 - z) * smooth((-46 - y) / 35)
+    if y < -center:
+        vert.co.y = -K * face_depth(x, v, width, pole, center)
 
 
 def point(x, v, layer):
+    # Every painted layer, including the closed lids, follows the same
+    # sculpt. Thin inlays keep the highlights attached at grazing angles.
     x -= 440
     v -= 1
     for a, b in zip(profile, profile[1:]):
         if v >= b[0]:
-            _, w, d, y = mix(a, b, (v - a[0]) / (b[0] - a[0]))
-            return (x, y - d * sqrt(max(0.0, 1 - (x / w) ** 2)) + relief(x, v) - layer, 256 - v)
+            _, w, pole, center = mix(a, b, (v - a[0]) / (b[0] - a[0]))
+            depth = face_depth(x, v, w, pole, center)
+            return (x, -depth - (0.27 + 0.57 * layer), 256 - v)
 
 
-for s in [-1, 1]:
-    lathe(
-        [
-            (256 - v, w, d, x * s, y)
-            for v, w, d, x, y in [
-                (394, 4, 9, 146, -15),
-                (387, 12, 26, 150, -11),
-                (365, 19, 30, 159, -11),
-                (336, 14, 25, 169, -7),
-                (315, 5, 11, 168, -5),
-            ]
-        ],
-        skin,
-        50,
-    )
+# Rounded outer rim, recessed bowl and a curved inner ridge. Tilt the
+# lobes toward the cheeks so the ears join the skull below the temple.
+EAR_SIDES = 48
+
+
+def ear(side):
+    pts, colors, faces = [], [], []
+    for row in range(33):
+        phi = pi * (row + 0.001) / 32.002
+        for j in range(EAR_SIDES):
+            theta = -side * tau * j / EAR_SIDES
+            r = cos(theta) * sin(phi)
+            up = sin(theta) * sin(phi)
+            radius = hypot(r, up - 0.04)
+            outer = smooth(cos(phi) / 0.38)
+            rim = 6 * exp(-(((radius - 0.735) / 0.142) ** 2))
+            bowl = exp(-(((r + 0.08) / 0.48) ** 2) - ((up - 0.08) / 0.55) ** 2)
+            fold = 4 * exp(-(((r - 0.19 + 0.76 * up**2) / 0.145) ** 2) - (up / 0.45) ** 2)
+            lobe = 3 * exp(-(((up + 0.68) / 0.33) ** 2))
+            x = 156 + 17 * cos(phi) + 8 * r + 8 * up
+            x += outer * (rim - 9 * bowl + fold + lobe)
+            y = -6 + r * (25 + 4 * up) + 6 * up
+            pts.append((side * x, y, 35 * up - 104))
+            colors.append(mix(rgb("ffddc5"), rgb("d98c78"), outer * bowl * 0.69))
+            if row:
+                k = (row - 1) * EAR_SIDES + j
+                l = (row - 1) * EAR_SIDES + (j + 1) % EAR_SIDES
+                faces.append((k, l, l + EAR_SIDES, k + EAR_SIDES))
+    return obj("Ear", pts, faces, skin, colors)
+
+
+ears = [ear(side) for side in (-1, 1)]
+
 # Layer the eye shapes on the face in sheet coordinates.
 eye = mat("Painted features", None, 0.69, 0.007, 0.721)
 
@@ -176,7 +228,7 @@ for x, y, glx, gly in [(358.5, 374, 338, 364.5), (520, 375, 498.5, 369.5)]:
     oval(x, y - 4, 29.5, 39, 2.3, brown)
     oval(x, y - 1, 15.6, 22.1, 2.8, lambda X, Y, u, t: mix(rgb("100706"), rgb("32120c"), t * t))
     oval(glx, gly, 6.15, 6.4, 3.4, "dddbde", 1.4)
-    oval(x + 12, y + 23, 2.6, 4.6, 3.5, lambda X, Y, u, t: mix(rgb("ac7567"), rgb("724133"), t), 3.7)
+    oval(x + 12, y + 23, 2.7, 4.7, 3.5, lambda X, Y, u, t: mix(rgb("deac98"), rgb("99574b"), t), 3.7)
 patch(
     [(304, 334), (319, 331), (346, 333), (374, 340), (392, 349), (401, 359), (404, 371)],
     [

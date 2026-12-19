@@ -65,6 +65,48 @@ func check_run():
 		assert(swing[side]>.30 and swing[1-side]<-.10)
 	print("PASS: run flight, knee continuity and opposite arm swing")
 
+func check_profile():
+	# Project the near eye at 0, 45 and 90 degrees using the close-up pose.
+	# The face is authored at 463 reference pixels per model unit.
+	a.detail=1.
+	a.animate(0.,0.)
+	var mesh=a.head.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array=mesh[Mesh.ARRAY_VERTEX]
+	var tags: PackedVector2Array=mesh[Mesh.ARRAY_TEX_UV]
+	var colors: PackedColorArray=mesh[Mesh.ARRAY_COLOR]
+	var eyes=[AABB(),AABB()]
+	var tip := -INF
+	var bridge := -INF
+	var below := -INF
+	var chin := -INF
+	for i in vertices.size():
+		var v := vertices[i]*463.
+		var row := 256.-v.y
+		if tags[i].x==1. and absf(v.x)<2.5 and v.z>0.:
+			if row>=380 and row<=395: bridge=maxf(bridge,v.z)
+			if row>=407 and row<=414: tip=maxf(tip,v.z)
+			if row>=421 and row<=427: below=maxf(below,v.z)
+			if row>=468: chin=maxf(chin,v.z)
+		# Only the white of the open eye and its inset highlights.
+		if tags[i].x!=3. or colors[i].b<.33 or absf(colors[i].r-colors[i].b)>.08: continue
+		var side := int(v.x>0.)
+		var p: Vector3=a.head.basis*v
+		var projections := Vector3(p.x,(signf(v.x)*p.x-p.z)/sqrt(2.),p.z)
+		if eyes[side]==AABB(): eyes[side]=AABB(projections,Vector3.ZERO)
+		eyes[side]=eyes[side].expand(projections)
+	for side in 2:
+		var widths: Vector3=eyes[side].size
+		assert(absf(widths.x-[84.,89.][side])<2.)
+		assert(widths.y>widths.x*.7 and widths.y<widths.x*.97)
+		assert(widths.z>widths.x*.2 and widths.z<widths.x*.45)
+		print("PASS: eye widths at 0, 45 and 90 degrees ",widths)
+	assert(bridge>0. and below>0. and chin>0.)
+	assert(tip>maxf(bridge,below)+4. and tip<minf(bridge,below)+15.)
+	assert(below-chin>25. and below-chin<55.)
+	a.detail=0.
+	a.animate(0.,0.)
+	print("PASS: bridge, nose tip and chin profile")
+
 func run():
 	var g=load("res://town.tscn").instantiate()
 	root.add_child(g)
@@ -79,6 +121,7 @@ func run():
 	assert(absf(head.size.y/box.size.y-431./926.)<.03)
 	assert(absf(head.size.z/head.size.x-.84)<.02)
 	print("PASS: uniform scale, reference silhouette, standing size ",box.size)
+	check_profile()
 	rest=a.body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	pixels=a.atlas.get_image().get_data()
 	for v in rest.size():

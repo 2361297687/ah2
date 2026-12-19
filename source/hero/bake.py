@@ -103,9 +103,11 @@ def collect():
                 head.append((np.array(blink), c[sel], f, 5))
             layer += 1
         elif ob == faceobj:
-            sel, f = grid(n // 256, 256, 74, 160, True)
+            sel, f = grid(n // FACE_SIDES, FACE_SIDES, len(profile), FACE_SIDES, True)
+        elif ob in ears:
+            sel, f = grid(n // EAR_SIDES, EAR_SIDES, n // EAR_SIDES, EAR_SIDES, True)
         else:
-            sel, f = grid(n // 50, 50, 15, 22, True)
+            raise ValueError(f"Unexpected head part: {ob.name}")
         head.append((p[sel], c[sel], f, tag))
     return body, head
 
@@ -193,12 +195,12 @@ def mesh(parts, animated):
         tags = g
         mask = g == 2
         v[mask, 2] -= 7 * motion.smooth((v[mask, 2] - 194) / 22) * motion.smooth((-v[mask, 1] - 10) / 48)
-        # Narrow the skull in depth, keeping the portrait's X/Z silhouette.
-        # Shape face, eye inlays, lids and hair together before computing normals.
-        depth = v[:, 1]
+        # Only the hair is drawn at the original sheet depth. Facial rings
+        # and their inlays already define the final three-dimensional profile.
+        depth = v[mask, 1]
         nape = motion.smooth((depth + 70) / 210)
-        jaw = motion.smooth((-v[:, 2] - 65) / 110)
-        depth *= 0.79 - 0.07 * nape + 0.065 * jaw * (1 - nape)
+        jaw = motion.smooth((-v[mask, 2] - 65) / 110)
+        v[mask, 1] *= 0.79 - 0.07 * nape + 0.065 * jaw * (1 - nape)
     v = world(v)
     # Store sRGB pigment for the unshaded shader; preserve dark eye detail.
     pigment = np.where(c < 0.0031308, 12.92 * c, 1.055 * c ** (1 / 2.4) - 0.055)
