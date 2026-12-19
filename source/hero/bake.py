@@ -190,6 +190,7 @@ def mesh(parts, animated):
     v, c, f, g = merge(parts)
     if animated:
         motion.prepare(v, g)
+        v = motion.relaxed()
         tags = np.zeros(len(v))
     else:
         tags = g
@@ -199,8 +200,10 @@ def mesh(parts, animated):
         # and their inlays already define the final three-dimensional profile.
         depth = v[mask, 1]
         nape = motion.smooth((depth + 70) / 210)
-        jaw = motion.smooth((-v[mask, 2] - 65) / 110)
-        v[mask, 1] *= 0.79 - 0.07 * nape + 0.065 * jaw * (1 - nape)
+        # Full crown, tucked fringe and a rounded occiput above the neck.
+        fringe = motion.smooth((-v[mask, 2] - 20) / 95)
+        v[mask, 1] *= 0.895 + 0.018 * nape - 0.032 * fringe * (1 - nape)
+        v[mask, 2] += 8 * nape * motion.smooth((-v[mask, 2] - 105) / 108)
     v = world(v)
     # Store sRGB pigment for the unshaded shader; preserve dark eye detail.
     pigment = np.where(c < 0.0031308, 12.92 * c, 1.055 * c ** (1 / 2.4) - 0.055)

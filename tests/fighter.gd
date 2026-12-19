@@ -19,6 +19,19 @@ func coord(vertex:int,frame:int,axis:int) -> float:
 	var low:int = offset+4*rest.size()*a.KEYS
 	return (pixels[offset]*256+pixels[low])*4./65535.-2.
 
+func check_stance():
+	# The hands sit slightly behind the hips. Check both sides in model space.
+	for side in 2:
+		var hand := Vector3.ZERO
+		for v in hands[side]: hand+=rest[v]
+		hand/=hands[side].size()
+		assert(absf(absf(hand.x)-.30)<.015 and hand.z>-.04 and hand.z<-.01)
+		var foot_x := 0.
+		for v in feet[side]: foot_x+=rest[v].x
+		foot_x/=feet[side].size()
+		assert(absf(absf(foot_x)-.17)<.02)
+	print("PASS: relaxed arms and foot spacing")
+
 func check_gait(start:int,count:int):
 	var lift := 0.
 	var in_air := PackedByteArray()
@@ -35,12 +48,15 @@ func check_gait(start:int,count:int):
 				planted+=1
 				in_air[frame]=0
 			lift=maxf(lift,y)
-		assert(planted>=count*.35 and planted<=count*.67)
+		if start==a.RUN:
+			assert(planted==11)
+		else:
+			assert(planted>=count*.5 and planted<=count*.67)
 	if start==a.RUN:
 		# Two separate flights per loop, one before each touchdown.
 		var half := count >> 1
 		assert(in_air.slice(0,half)==in_air.slice(half,count))
-		assert(in_air.count(1)>=4 and in_air[0]==0 and in_air[count-1]==1)
+		assert(in_air.count(1)==10 and in_air[0]==0 and in_air[count-1]==1)
 	else:
 		assert(not in_air.has(1))
 	return lift
@@ -97,12 +113,13 @@ func check_profile():
 	for side in 2:
 		var widths: Vector3=eyes[side].size
 		assert(absf(widths.x-[84.,89.][side])<2.)
-		assert(widths.y>widths.x*.7 and widths.y<widths.x*.97)
-		assert(widths.z>widths.x*.2 and widths.z<widths.x*.45)
+		assert(widths.y>widths.x*.98 and widths.y<widths.x*1.09)
+		assert(widths.z>widths.x*.44 and widths.z<widths.x*.58)
+		assert(absf(widths.z-44.)<3.)
 		print("PASS: eye widths at 0, 45 and 90 degrees ",widths)
 	assert(bridge>0. and below>0. and chin>0.)
-	assert(tip>maxf(bridge,below)+4. and tip<minf(bridge,below)+15.)
-	assert(below-chin>25. and below-chin<55.)
+	assert(tip>maxf(bridge,below)+1. and tip<minf(bridge,below)+5.)
+	assert(below-chin>52. and below-chin<64.)
 	a.detail=0.
 	a.animate(0.,0.)
 	print("PASS: bridge, nose tip and chin profile")
@@ -119,7 +136,8 @@ func run():
 	assert(absf(box.position.y-a.FLOOR)<.001)
 	var head = bounds(a.head)
 	assert(absf(head.size.y/box.size.y-431./926.)<.03)
-	assert(absf(head.size.z/head.size.x-.84)<.02)
+	assert(absf(head.size.z/head.size.x-1.01)<.02)
+	assert(absf(head.size.z/head.size.y-1.06)<.025)
 	print("PASS: uniform scale, reference silhouette, standing size ",box.size)
 	check_profile()
 	rest=a.body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
@@ -131,9 +149,10 @@ func run():
 		if absf(p.x)>.23 and p.y>.46 and p.y<.67: hands[side].append(v)
 		for axis in 3:
 			assert(absf(p[axis]-coord(v,0,axis))<.0001)
+	check_stance()
 	var walk=check_gait(a.WALK,24)
 	var run_lift=check_gait(a.RUN,a.RUN_SAMPLES)
-	assert(run_lift>walk*1.5)
+	assert(run_lift>walk*1.9 and run_lift<walk*2.1)
 	check_run()
 	print("PASS: planted feet and swing heights ",walk," / ",run_lift)
 	for i in 2:

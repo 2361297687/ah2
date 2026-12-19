@@ -76,28 +76,42 @@ def prepare(positions, groups):
         ]
 
 
+def relaxed():
+    # Pull the heels together and let the hands hang just behind the hips.
+    # Leave the original joint coordinates intact for the action solver.
+    rest = p.copy()
+    for s in (-1, 1):
+        low, _, cloth, arm = idx[s]
+        rest[low, 0] -= s * 23 * smooth((198 - z[low]) / 143)
+        rest[cloth, 0] -= s * 5 * smooth((250 - z[cloth]) / 105)
+        wrist = armwt[arm] * smooth((452 - z[arm]) / 153)
+        rest[arm] += wrist[:, None] * a(-13 * s, 26, 10)
+        rest[arm, 1] += 12 * armwt[arm] * np.exp(-(((z[arm] - 360) / 51) ** 2))
+    return rest
+
+
 # One stride per loop. The ankle is expressed relative to the hips in
 # sculpture units. Negative Y is forward, lift is measured under the sole.
 RUN_SAMPLES = 32
 RUN_FOOT = [
     # phase, fore/aft, clearance, pitch
-    (-0.06, -146, 29, -9),
-    (0.00, -117, 0, -6),  # touch down
-    (0.07, -64, 0, 0),
-    (0.17, 12, 0, 2),  # support
-    (0.26, 81, 0, 16),
-    (0.34, 135, 0, 35),  # toe off
-    (0.42, 167, 25, 53),
-    (0.49, 157, 56, 65),
-    (0.56, 109, 67, 70),  # fold the trailing shin
-    (0.63, 60, 63, 64),
-    (0.70, 20, 60, 45),
-    (0.77, -19, 57, 24),  # lead with the knee
-    (0.82, -60, 53, 10),
-    (0.89, -132, 46, -6),
-    (0.94, -146, 29, -9),
-    (1.00, -117, 0, -6),
-    (1.07, -64, 0, 0),
+    (-0.06, -145, 41, -6),
+    (0.00, -123, 0, -4),  # touch down
+    (0.07, -57, 0, 0),
+    (0.16, 18, 0, 3),  # support
+    (0.25, 98, 0, 19),
+    (0.32, 144, 0, 36),  # toe off
+    (0.41, 166, 39, 56),
+    (0.49, 147, 70, 69),
+    (0.56, 111, 80, 75),  # fold the trailing shin
+    (0.63, 62, 71, 65),
+    (0.70, 24, 66, 47),
+    (0.77, -19, 70, 27),  # lead with the knee
+    (0.82, -64, 78, 13),
+    (0.89, -131, 64, -3),
+    (0.94, -145, 41, -6),
+    (1.00, -123, 0, -4),
+    (1.07, -57, 0, 0),
 ]
 
 
@@ -112,44 +126,43 @@ def pose(mode, i):
     foot = {}
     arm = {}
     if mode == -1:
-        # Neutral rest shape from the original full-body portrait.
-        return p.copy(), a(0, 0, 701), rx(-5)
+        return relaxed(), a(0, 0, 701), rx(-2)
     if mode == 1:
         u = i / RUN_SAMPLES
         A = tau * u
         # Load the planted leg, drive up into flight, then absorb landing.
         # Hips lead shoulders. Keep the eyes steadier than the chest.
         compression = cos(2 * A - 1.64)
-        X = 11 * sin(A + 0.47)
-        Z = -26 - 21 * compression
-        hips = -12 * cos(A + 0.34)
-        spin = 18 * cos(A - 0.05)
-        lean = 15 + 2.6 * cos(2 * A - 2.06)
-        roll = 3.8 * sin(A - 0.30)
+        X = 8 * sin(A + 0.47)
+        Z = -24 - 26 * compression
+        hips = -10 * cos(A + 0.34)
+        spin = 14 * cos(A - 0.05)
+        lean = 12 + 2.8 * cos(2 * A - 2.06)
+        roll = 3.2 * sin(A - 0.30)
         gaze = 3 * cos(A - 0.52)
-        nod = -1 + 1.8 * cos(2 * A - 2.55)
+        nod = 3 + 2.4 * cos(2 * A - 2.55)
         drift = 13 * sin(2 * A - 1.85)
         for s in (-1, 1):
             v = (u + (0.5 if s == -1 else 0)) % 1
             fy, lift, tilt = curve(v, RUN_FOOT)
-            foot[s] = (s * (58 + 10 * sin(tau * v) ** 2), fy, max(0, lift), tilt)
+            foot[s] = (s * (52 + 8 * sin(tau * v) ** 2), fy, max(0, lift), tilt)
             # The elbow trails the shoulder, opening behind the body and
             # folding on the return. Bring the forward hand in toward the chest.
             swing = cos(tau * v - 0.16)
-            bend = 77 - 5 * cos(tau * v - 0.64) - 6 * sin(2 * tau * v)
-            arm[s] = (-20 - 58 * swing, bend, 0.395 + 0.04 * swing, 0.145 + 0.095 * swing)
+            bend = 80 - 14 * cos(tau * v - 0.64) - 5 * sin(2 * tau * v)
+            arm[s] = (-22 - 47 * swing, bend, 0.36 + 0.035 * swing, 0.07 + 0.11 * swing)
     elif mode == 0:
         u = i / 24
         A = tau * u
         cy = cos(2 * A - 1.3)
-        X = 10 * sin(A)
-        Z = -18 - 9 * cy
+        X = 8 * sin(A)
+        Z = -16 - 11 * cy
         hips = -6 * cos(A)
         spin = 9 * cos(A - 0.24)
         lean = 5 + 1.4 * cy
         roll = 2 * sin(A)
         gaze = 2.5 * cos(A - 0.45)
-        nod = -5 + 2 * sin(2 * A - 1.85)
+        nod = -1 + 2.2 * sin(2 * A - 1.85)
         drift = 6 * sin(2 * A - 1.3)
         walk = [
             (-0.10, -94, 20, -14),
@@ -167,8 +180,8 @@ def pose(mode, i):
         for s in (-1, 1):
             v = (u + (0.5 if s == -1 else 0)) % 1
             fy, lift, tilt = curve(v, walk)
-            arm[s] = (6 - 27 * cos(tau * v - 0.18), 22 + 11 * cos(tau * v - 0.25), 0.425, 0.33)
-            foot[s] = (s * 70, fy, lift, tilt)
+            arm[s] = (-7 - 24 * cos(tau * v - 0.18), 24 - 7 * cos(tau * v - 0.44), 0.35, 0.30)
+            foot[s] = (s * 54, fy, lift, tilt)
     elif mode == 2:
         # Step-in jab, rear cross. Drive the feet, hips, torso and then fist.
         Y, Z, hips, spin, lean, nod, roll = curve(
@@ -331,6 +344,8 @@ def pose(mode, i):
         rot(rot(p[cord] - a(0, -68, 330), rx(drift + jerk) @ ry(-roll * 2)) + a(0, -69, 52), hipR) + root
     )
     neck = spine(a(0, 0, 488))
+    if mode in (0, 1):
+        neck[1] += 6 if mode == 0 else 9
     HR = rz(gaze) @ ry(roll * 0.52) @ rx(nod)
 
     for s in (-1, 1):

@@ -3,30 +3,30 @@ headstart = set(scene.objects)
 # width, forward pole and centre. Keeping width independent from depth lets
 # the jaw taper back to the neck without changing the front silhouette.
 profile = [
-    (470.3, 1, 88, 86),
-    (469, 15, 99, 82),
-    (466, 33, 109, 77),
-    (461, 59, 120, 71),
-    (455, 79, 127, 66),
-    (450, 90, 129, 60),
-    (447, 96, 130, 56),
-    (444, 101, 131, 52),
-    (441, 105, 132, 48),
-    (436, 111, 133, 42),
-    (429, 118, 134, 34),
-    (422, 124, 135, 28),
-    (417, 127, 135.6, 24),
-    (413, 129, 135.8, 22),
-    (410, 130.2, 135.7, 20),
-    (405, 132.4, 135.3, 18),
-    (399, 135, 134.6, 16),
-    (379, 143, 133.5, 12),
-    (356, 149, 136, 9),
-    (333, 154, 141, 7),
-    (303, 163, 143, 4),
-    (250, 180, 132, 0),
-    (205, 182, 130, -2),
-    (160, 155, 112, -5),
+    (470.3, 1, 78, 76),
+    (469, 16, 92, 72),
+    (466, 36, 105, 67),
+    (461, 58, 118, 60),
+    (455, 78, 129, 54),
+    (450, 90, 136, 49),
+    (447, 96, 139, 46),
+    (444, 102, 141.6, 43),
+    (441, 107, 144, 40),
+    (436, 114, 146.7, 35),
+    (429, 121, 149.5, 29),
+    (422, 128, 151, 23),
+    (417, 131.7, 151.7, 20),
+    (413, 134, 152, 18),
+    (410, 135.6, 152, 17),
+    (405, 138, 151.8, 15),
+    (399, 140.5, 151.5, 14),
+    (379, 147, 151.2, 10),
+    (356, 151, 153, 8),
+    (333, 155, 155, 6),
+    (303, 163, 158, 4),
+    (250, 180, 151, 0),
+    (205, 182, 142, -2),
+    (160, 155, 121, -5),
     (111, 95, 72, -9),
     (85, 55, 32, -11),
 ]
@@ -39,12 +39,12 @@ for _ in range(2):
 
 
 def face_depth(x, v, width, pole, center):
-    # Keep the eye sockets on a flatter plane. Round the surface only as
-    # it turns away at the temples. The two arcs share a vertical tangent.
+    # A rounded orbital plane keeps the near iris legible in profile.
+    # Blend into the temple and chin without a crease at the side seam.
     u = min(1.0, abs(x) / width)
     c = sqrt(1 - u * u)
     plane = smooth((v - 270) / 63) * smooth((464 - v) / 72)
-    arc = 1 - 0.24 * u**2 - 0.76 * (1 - c) ** 4
+    arc = 1 - 0.39 * u**2 - 0.61 * (1 - c) ** 3
     base = center + (pole - center) * (c + plane * (arc - c))
 
     def bump(dx, y, w, h):
@@ -53,18 +53,18 @@ def face_depth(x, v, width, pole, center):
     # Socket, gently rounded eye surface and the cheek under the lower lid.
     eye_x = abs(x) - 80
     volume = (
-        -6.0 * bump(eye_x, 373, 55, 43)
-        + 3.4 * bump(eye_x, 375, 34, 30)
-        + 3.7 * bump(abs(x) - 72, 415, 46, 24)
+        -4.8 * bump(eye_x, 373, 54, 44)
+        + 3.7 * bump(eye_x, 376, 37, 34)
+        + 5.2 * bump(abs(x) - 76, 416, 47, 22)
     )
     # Small bridge and tip, then a dip above the compressed lips.
     volume += (
-        4.2 * bump(x, 399, 17, 22)
-        + 6.2 * bump(x, 411, 11, 7.6)
-        - 0.8 * bump(x, 422, 12, 6)
-        + 2.1 * bump(x, 439.5, 16, 4.6)
-        + 1.8 * bump(x, 447, 15, 3.6)
-        - 0.77 * bump(x, 443.5, 13, 1.9)
+        1.5 * bump(x, 398, 18, 21)
+        + 1.6 * bump(x, 410, 14, 10.1)
+        - 0.6 * bump(x, 423, 14, 7)
+        + 1.4 * bump(x, 436, 17, 5.4)
+        + 1.0 * bump(x, 444, 17, 4.1)
+        - 0.42 * bump(x, 440, 15, 2.1)
     )
     return base + volume * smooth(c / 0.42)
 
@@ -72,15 +72,22 @@ def face_depth(x, v, width, pole, center):
 FACE_SIDES = 192
 faceobj = lathe(
     [(256 - v, width, pole - center, 0, -center) for v, width, pole, center in profile],
-    mat("Warm face", "ffddc2", 0.7, 0.05, 0.444),
+    mat("Warm face", None, 0.7, 0.05, 0.444),
     FACE_SIDES,
     sub=0,
 )
+skin_colors = faceobj.data.color_attributes.new(name="Paint", type="FLOAT_COLOR", domain="POINT")
 for vert in faceobj.data.vertices:
     v, width, pole, center = profile[vert.index // FACE_SIDES]
     x, y, z = vert.co / K
+    cheek = exp(-(((abs(x) - 97) / 49) ** 2) - ((v - 411) / 21) ** 2)
+    blush = 0.49 * cheek * smooth((-y - center + 8) / 37)
+    skin_colors.data[vert.index].color = (*mix(rgb("ffddc2"), rgb("ff8389"), blush), 1)
     if y < -center:
         vert.co.y = -K * face_depth(x, v, width, pole, center)
+    # Continue the chin into the jaw hinge, fading out before the eye inlays.
+    lift = smooth((v - 332) / 110) * smooth((vert.co.y / K + 80) / 119)
+    vert.co.z += K * 14 * lift
 
 
 def point(x, v, layer):
@@ -114,11 +121,11 @@ def ear(side):
             bowl = exp(-(((r + 0.08) / 0.48) ** 2) - ((up - 0.08) / 0.55) ** 2)
             fold = 4 * exp(-(((r - 0.19 + 0.76 * up**2) / 0.145) ** 2) - (up / 0.45) ** 2)
             lobe = 3 * exp(-(((up + 0.68) / 0.33) ** 2))
-            x = 156 + 17 * cos(phi) + 8 * r + 8 * up
-            x += outer * (rim - 9 * bowl + fold + lobe)
-            y = -6 + r * (25 + 4 * up) + 6 * up
-            pts.append((side * x, y, 35 * up - 104))
-            colors.append(mix(rgb("ffddc5"), rgb("d98c78"), outer * bowl * 0.69))
+            x = 159 + 20 * cos(phi) + 8 * r + 8 * up
+            x += outer * (rim - 10 * bowl + fold + lobe)
+            y = 13 + r * (29 + 5 * up) + 8 * up
+            pts.append((side * x, y, 38 * up - 93))
+            colors.append(mix(rgb("ffceb9"), rgb("d16c6e"), outer * bowl * 0.79))
             if row:
                 k = (row - 1) * EAR_SIDES + j
                 l = (row - 1) * EAR_SIDES + (j + 1) % EAR_SIDES
@@ -181,7 +188,7 @@ def patch(top, btm, d, c):
 
 def brown(x, y, u, t):
     v = smooth((y - 351) / 54)
-    c = mix(rgb("130909"), rgb("813d29"), v * v * v)
+    c = mix(rgb("130909"), rgb("a6502c"), v * v * v)
     return tint(c, 0.71 + 0.29 * sin(pi * u) + 0.046 * cos(u * 42))
 
 
@@ -224,10 +231,10 @@ patch(
     white,
 )
 for x, y, glx, gly in [(358.5, 374, 338, 364.5), (520, 375, 498.5, 369.5)]:
-    oval(x, y - 3, 31.8, 39.2, 1.8, "1d0e0b")
-    oval(x, y - 4, 29.5, 39, 2.3, brown)
-    oval(x, y - 1, 15.6, 22.1, 2.8, lambda X, Y, u, t: mix(rgb("100706"), rgb("32120c"), t * t))
-    oval(glx, gly, 6.15, 6.4, 3.4, "dddbde", 1.4)
+    oval(x, y - 3, 34.5, 39.2, 1.8, "1d0e0b")
+    oval(x, y - 4, 32.2, 39, 2.3, brown)
+    oval(x, y - 1, 17.2, 22.8, 2.8, lambda X, Y, u, t: mix(rgb("100706"), rgb("32120c"), t * t))
+    oval(glx, gly, 6.8, 7.1, 3.4, "fffaff", 1.4)
     oval(x + 12, y + 23, 2.7, 4.7, 3.5, lambda X, Y, u, t: mix(rgb("deac98"), rgb("99574b"), t), 3.7)
 patch(
     [(304, 334), (319, 331), (346, 333), (374, 340), (392, 349), (401, 359), (404, 371)],
@@ -286,8 +293,8 @@ patch(
     lambda x, y, u, t: mix(rgb("a86652"), rgb("d68e7c"), t),
 )
 patch(
-    [(427, 446), (432, 443.5), (438, 442.7), (444, 443.5), (450, 446.4)],
-    [(427, 446), (438, 444.65), (450, 446.4)],
+    [(427, 443), (432, 440.5), (438, 439.7), (444, 440.5), (450, 443.4)],
+    [(427, 443), (438, 441.65), (450, 443.4)],
     1.8,
     "632e24",
 )
